@@ -75,6 +75,7 @@ export default defineConfig({
     },
   },
   server: {
+    host: '127.0.0.1',
     // 端口取自启动配置（launch/launch.local.json 的 devServerPort），缺省 1431。
     port: devServerPort(),
     strictPort: true,
