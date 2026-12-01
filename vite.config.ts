@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { defineConfig, type DepOptimizationConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { devServerPort } from './scripts/lib/launch-config.mjs'
 
 type DepOptimizePlugin = NonNullable<NonNullable<DepOptimizationConfig['esbuildOptions']>['plugins']>[number]
 
@@ -74,7 +75,8 @@ export default defineConfig({
     },
   },
   server: {
-    port: 1431,
+    // 端口取自启动配置（launch/launch.local.json 的 devServerPort），缺省 1431。
+    port: devServerPort(),
     strictPort: true,
   },
   envPrefix: ['VITE_', 'TAURI_'],

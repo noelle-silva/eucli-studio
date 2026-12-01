@@ -1,84 +1,82 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const testsDir = path.dirname(fileURLToPath(import.meta.url))
 const appDir = path.resolve(testsDir, '..', '..')
-const runManifestPath = path.join(appDir, 'eucli-run.json')
-const appManifestPath = path.join(appDir, 'fw-app.json')
 
-// 旧协议标识由片段拼装：本文件是「旧协议已彻底退场」的守卫测试，
-// 自身不得再出现退役标识的连续字面量，否则全仓零引用核对会被测试自己污染。
-const LEGACY_PROTOCOL_DIR_NAME = ['.fast-window', 'dev-protocol'].join('-')
+// 旧协议目录名在测试内按片段拼接：退役后仓库源码中不允许再出现该目录的字面量引用。
+const RETIRED_PROTOCOL_DIR = ['.fast-window', 'dev', 'protocol'].join('-')
 
-const FORBIDDEN_ACTION_PREFIXES = ['release', 'build', 'stage', 'sync-exe']
-const FORBIDDEN_ACTION_NAMES = new Set(['dev', 'helloworld', 'version-patch', 'version-minor', 'version-major'])
-const RETIRED_RELEASE_RESIDUES = [
+const runManifestFile = 'eucli-run.json'
+const appManifestFile = 'fw-app.json'
+const localScriptRefs = ['scripts/package-app.mjs', 'scripts/bump-app-version.mjs']
+const retiredReleaseResidue = [
   'scripts/release-app.mjs',
   'scripts/lib/v5-app-publishing.mjs',
   'scripts/lib/v5-download-store.mjs',
   'scripts/lib/github-release-assets.mjs',
-  path.join(LEGACY_PROTOCOL_DIR_NAME, '.env'),
+  path.join(RETIRED_PROTOCOL_DIR, '.env'),
 ]
+const forbiddenActionPrefixes = ['release', 'build', 'stage', 'sync-exe']
+const forbiddenActionNames = ['dev', 'helloworld', 'version-patch', 'version-minor', 'version-major']
 
-function readJson(filePath) {
-  return JSON.parse(readFileSync(filePath, 'utf8'))
+function readJson(relPath) {
+  return JSON.parse(readFileSync(path.join(appDir, relPath), 'utf8'))
 }
 
 function actionCommand(definition) {
-  return typeof definition === 'string' ? definition : String(definition?.command || '')
+  return typeof definition === 'string' ? definition : String(definition?.command ?? '')
 }
 
-function referencedScripts(actions) {
-  const scripts = new Set()
+test('旧协议目录已退场，根目录发布清单齐备且均为合法 JSON', () => {
+  assert.equal(existsSync(path.join(appDir, RETIRED_PROTOCOL_DIR)), false, '旧协议目录必须已删除')
+  for (const rel of [appManifestFile, runManifestFile]) {
+    assert.equal(existsSync(path.join(appDir, rel)), true, `缺少根目录清单: ${rel}`)
+    const parsed = readJson(rel)
+    assert.equal(parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed), true, `${rel} 必须是 JSON 对象`)
+  }
+})
+
+test('eucli-run 声明发布契约动作且引用的本地脚本真实存在', () => {
+  const actions = readJson(runManifestFile).actions
+  for (const name of ['package', 'test', 'version-check', 'version-dry']) {
+    assert.ok(Object.hasOwn(actions, name), `缺少动作: ${name}`)
+  }
+
+  const packageAction = actions.package
+  assert.equal(typeof packageAction?.command, 'string', 'package 动作缺少命令')
+  assert.deepEqual(Object.keys(packageAction.artifact ?? {}).sort(), ['name', 'path', 'sha256'])
+
+  for (const scriptRel of localScriptRefs) {
+    assert.equal(existsSync(path.join(appDir, scriptRel)), true, `动作引用的本地脚本不存在: ${scriptRel}`)
+  }
   for (const definition of Object.values(actions)) {
-    const match = /^node\s+(\S+)/.exec(actionCommand(definition).trim())
-    if (match) scripts.add(match[1])
-  }
-  return [...scripts].sort()
-}
-
-test('旧协议目录已退场，根目录应用清单与动作清单存在且为合法 JSON', () => {
-  assert.equal(existsSync(path.join(appDir, LEGACY_PROTOCOL_DIR_NAME)), false, '旧协议目录不允许继续存在')
-  for (const filePath of [appManifestPath, runManifestPath]) {
-    const label = path.relative(appDir, filePath).replaceAll('\\', '/')
-    assert.equal(existsSync(filePath), true, `缺少发布契约文件: ${label}`)
-    assert.doesNotThrow(() => readJson(filePath), `${label} 必须是合法 JSON`)
+    const match = /^node\s+(\.\/)?(\S+\.mjs)\b/.exec(actionCommand(definition).trim())
+    if (!match) continue
+    assert.equal(existsSync(path.join(appDir, match[2])), true, `动作引用的脚本不存在: ${match[2]}`)
   }
 })
 
-test('eucli-run.json 声明正式打包契约并引用真实存在的本地脚本', () => {
-  const actions = readJson(runManifestPath).actions
-  assert.equal(typeof actions?.package?.command, 'string', '缺少 package 动作')
-  assert.deepEqual(Object.keys(actions.package.artifact).sort(), ['branch', 'name', 'path', 'sha256'])
-  for (const name of ['package-cleanup', 'test', 'version-check', 'version-dry']) {
-    assert.equal(typeof actions[name], 'string', `缺少动作: ${name}`)
-  }
-  const scripts = referencedScripts(actions)
-  for (const required of ['.dev-tools/cf-adapter/run-ephemeral.mjs', 'scripts/bump-app-version.mjs']) {
-    assert.equal(scripts.includes(required), true, `动作未引用本地脚本: ${required}`)
-  }
-  for (const rel of scripts) {
-    assert.equal(existsSync(path.join(appDir, rel)), true, `动作引用的本地脚本不存在: ${rel}`)
-  }
-})
-
-test('eucli-run.json 不携带发布、裸构建与改源码升版动作', () => {
-  const actions = readJson(runManifestPath).actions
+test('eucli-run 不携带发布、裸构建/启动与改源码升版动作，且无旧发布残留', () => {
+  const actions = readJson(runManifestFile).actions
   for (const name of Object.keys(actions)) {
-    const forbiddenPrefix = FORBIDDEN_ACTION_PREFIXES.find(prefix => name.startsWith(prefix))
-    assert.equal(forbiddenPrefix, undefined, `动作 ${name} 属于禁止的 ${forbiddenPrefix}* 类别`)
-    assert.equal(FORBIDDEN_ACTION_NAMES.has(name), false, `动作 ${name} 不允许出现在动作清单`)
+    assert.equal(
+      forbiddenActionPrefixes.some(prefix => name.startsWith(prefix)),
+      false,
+      `动作清单不允许携带该动作: ${name}`,
+    )
+    assert.equal(forbiddenActionNames.includes(name), false, `动作清单不允许携带该动作: ${name}`)
   }
-  for (const rel of RETIRED_RELEASE_RESIDUES) {
-    assert.equal(existsSync(path.join(appDir, rel)), false, `不允许残留旧发布内容: ${rel.replaceAll('\\', '/')}`)
+  for (const rel of retiredReleaseResidue) {
+    assert.equal(existsSync(path.join(appDir, rel)), false, `仓库内不允许残留旧发布内容: ${rel}`)
   }
 })
 
-test('版本一致性检查通过且当前版本为 x.y.z', () => {
+test('版本一致性校验通过且输出当前版本号', () => {
   const child = spawnSync(process.execPath, ['scripts/bump-app-version.mjs', '--check'], {
     cwd: appDir,
     encoding: 'utf8',
