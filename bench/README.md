@@ -69,7 +69,7 @@ node bench/run-bench.mjs --url http://127.0.0.1:1459/   # 复用已启动的页�
 3. 在 `runBench.ts` 的 `runAll()` 中按阶段调用（每阶段前可 `clearStage()`），把结果并入 `BenchResults`。
 4. 在 `run-bench.mjs` 的 `printResults()` 中增加对应表格。
 5. 若新增的是后台线程解析项，复用 `parsePipeline.ts`；不要复制业务实现。需要新的 Worker 时参考 `parse.worker.ts` + `workerPool.ts`。
-6. 运行 `npx tsc -p bench/tsconfig.json --noEmit` 检查基准代码本身。
+6. 运行 `pnpm exec tsc -p bench/tsconfig.json --noEmit` 检查基准代码本身。
 
 ## 后台线程与 `decode-named-character-reference`
 
