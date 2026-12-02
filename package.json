@@ -21,7 +21,7 @@
     "apps:bump": "node scripts/bump-app-version.mjs",
     "dev": "vite",
     "dev:app": "pnpm run build:backend && pnpm run build:resources && pnpm tauri dev",
-    "tauri": "tauri",
+    "tauri": "node scripts/tauri.mjs",
     "tauri:dev": "node scripts/tauri-dev.mjs",
     "test": "pnpm run test:build && pnpm run test:unit",
     "test:build": "node --test \"scripts/tests/**/*.test.mjs\"",
