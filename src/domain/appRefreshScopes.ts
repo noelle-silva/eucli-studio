@@ -25,6 +25,7 @@ export const APP_ROOT_ENTITY_DOMAINS = [
   'requestRecords',
   'modelRequestConfig',
   'conversationImageConfig',
+  'toolAutoAsyncConfig',
   'toolWorkDirectory',
 ] as const
 

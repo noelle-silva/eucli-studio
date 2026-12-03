@@ -73,6 +73,7 @@ import { createToolWorkDirectoryController } from './toolWorkDirectory'
 import { createInstallSourceClient } from './installSourceClient'
 import { createModelRequestConfigController } from './modelRequestConfig'
 import { createConversationImageConfigController } from './conversationImageConfig'
+import { createToolAutoAsyncConfigController } from './toolAutoAsyncConfig'
 import { createRequestRecordsController } from './requestRecords'
 import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
 import { loadWorkspaceSession } from './workspaceBridge'
@@ -878,6 +879,14 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
   })
   const { refreshConversationImageConfig, setConversationImageConfigDraft, resetConversationImageConfigDraftToDefaults, saveConversationImageConfig } = conversationImageConfigController
 
+  const toolAutoAsyncConfigController = createToolAutoAsyncConfigController({
+    getState: () => state,
+    netRequest: capabilities.net?.request || ((() => Promise.resolve({})) as any),
+    emitScope,
+    showToast: api.ui?.showToast,
+  })
+  const { refreshToolAutoAsyncConfig, setToolAutoAsyncConfigDraft, resetToolAutoAsyncConfigDraftToDefaults, saveToolAutoAsyncConfig } = toolAutoAsyncConfigController
+
   const requestRecordsController = createRequestRecordsController({
     getState: () => state,
     netRequest: capabilities.net?.request || ((() => Promise.resolve({})) as any),
@@ -1373,6 +1382,10 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     setConversationImageConfigDraft,
     resetConversationImageConfigDraftToDefaults,
     saveConversationImageConfig,
+    refreshToolAutoAsyncConfig,
+    setToolAutoAsyncConfigDraft,
+    resetToolAutoAsyncConfigDraftToDefaults,
+    saveToolAutoAsyncConfig,
     refreshModelGroups,
     saveModelGroups,
     moveModelGroup,

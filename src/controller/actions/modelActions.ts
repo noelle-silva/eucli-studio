@@ -7,6 +7,10 @@ export function createModelActions(deps: {
   setConversationImageConfigDraft: (field: any, value: any) => any
   resetConversationImageConfigDraftToDefaults: () => any
   saveConversationImageConfig: () => any
+  refreshToolAutoAsyncConfig: (force: boolean) => any
+  setToolAutoAsyncConfigDraft: (field: any, value: any) => any
+  resetToolAutoAsyncConfigDraftToDefaults: () => any
+  saveToolAutoAsyncConfig: () => any
   refreshModelGroups: (force: boolean) => any
   saveModelGroups: () => any
   moveModelGroup: (activeId: any, overId: any, position: any) => any
@@ -21,7 +25,33 @@ export function createModelActions(deps: {
   setModelGroupMemberField: (groupId: any, modelIndex: any, memberIndex: any, field: any, value: any) => any
   refreshModels: (providerId: string, force: boolean) => any
 }) {
-  const { refreshModelRequestConfig, setModelRequestConfigDraft, resetModelRequestConfigDraftToDefaults, saveModelRequestConfig, refreshConversationImageConfig, setConversationImageConfigDraft, resetConversationImageConfigDraftToDefaults, saveConversationImageConfig, refreshModelGroups, saveModelGroups, moveModelGroup, createModelGroup, deleteModelGroup, setModelGroupField, createModelGroupModel, deleteModelGroupModel, setModelGroupModelField, createModelGroupMember, deleteModelGroupMember, setModelGroupMemberField, refreshModels } = deps
+  const {
+    refreshModelRequestConfig,
+    setModelRequestConfigDraft,
+    resetModelRequestConfigDraftToDefaults,
+    saveModelRequestConfig,
+    refreshConversationImageConfig,
+    setConversationImageConfigDraft,
+    resetConversationImageConfigDraftToDefaults,
+    saveConversationImageConfig,
+    refreshToolAutoAsyncConfig,
+    setToolAutoAsyncConfigDraft,
+    resetToolAutoAsyncConfigDraftToDefaults,
+    saveToolAutoAsyncConfig,
+    refreshModelGroups,
+    saveModelGroups,
+    moveModelGroup,
+    createModelGroup,
+    deleteModelGroup,
+    setModelGroupField,
+    createModelGroupModel,
+    deleteModelGroupModel,
+    setModelGroupModelField,
+    createModelGroupMember,
+    deleteModelGroupMember,
+    setModelGroupMemberField,
+    refreshModels,
+  } = deps
 
   return {
     refreshModelRequestConfig: (force: any) => refreshModelRequestConfig(!!force),
@@ -32,6 +62,10 @@ export function createModelActions(deps: {
     setConversationImageConfigDraft: (field: any, value: any) => setConversationImageConfigDraft(field, value),
     resetConversationImageConfigDraftToDefaults: () => resetConversationImageConfigDraftToDefaults(),
     saveConversationImageConfig: () => saveConversationImageConfig(),
+    refreshToolAutoAsyncConfig: (force: any) => refreshToolAutoAsyncConfig(!!force),
+    setToolAutoAsyncConfigDraft: (field: any, value: any) => setToolAutoAsyncConfigDraft(field, value),
+    resetToolAutoAsyncConfigDraftToDefaults: () => resetToolAutoAsyncConfigDraftToDefaults(),
+    saveToolAutoAsyncConfig: () => saveToolAutoAsyncConfig(),
     refreshModelGroups: (force: any) => refreshModelGroups(!!force),
     saveModelGroups: () => saveModelGroups(),
     moveModelGroup: (activeId: any, overId: any, position: any) => moveModelGroup(activeId, overId, position),

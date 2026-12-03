@@ -2,6 +2,7 @@ import { defaultConversationImageConfigState } from './conversationImageConfig'
 import { defaultModelGroupsState } from './modelGroups'
 import { defaultModelRequestConfigState } from './modelRequestConfig'
 import { defaultRequestRecordsState } from './requestRecords'
+import { defaultToolAutoAsyncConfigState } from './toolAutoAsyncConfig'
 import { defaultToolWorkDirectoryState } from './toolWorkDirectory'
 import { emptyRoleToolPolicy } from '../domain/toolPolicy'
 import type { HookPromptLibrary } from '../domain/hookPrompt'
@@ -27,6 +28,7 @@ export function createInitialControllerState() {
     toolWorkDirectory: defaultToolWorkDirectoryState(),
     modelRequestConfig: defaultModelRequestConfigState(),
     conversationImageConfig: defaultConversationImageConfigState(),
+    toolAutoAsyncConfig: defaultToolAutoAsyncConfigState(),
     requestRecords: defaultRequestRecordsState(),
     chatSettings: { savingByTarget: {} as Record<string, any> },
     pendingChat: null as any,

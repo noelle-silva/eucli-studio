@@ -45,7 +45,7 @@ export const SETTINGS_PANEL_REFRESH_SCOPES: Record<SettingsTabValue, readonly st
   hookPrompts: [APP_DATA, entity('hookPrompts')],
   promptLibrary: [APP_DATA],
   tasks: [APP_DATA],
-  session: [APP_DATA, entity('modelRequestConfig'), entity('conversationImageConfig')],
+  session: [APP_DATA, entity('modelRequestConfig'), entity('conversationImageConfig'), entity('toolAutoAsyncConfig')],
   workspaces: [APP_DATA, entity('workspaces'), entity('roles'), NAVIGATION, UI_SHELL],
   groups: [APP_DATA, entity('groups'), entity('roles'), NAVIGATION, UI_SHELL],
   services: [APP_DATA, SETTINGS, entity('providers'), entity('modelGroups')],
