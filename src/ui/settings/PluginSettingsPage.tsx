@@ -68,7 +68,7 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     }
 
     if (value === 'appearance') return <AppearanceSettingsPanel controller={controller} loading={state.loading} data={state.data} draft={state.draft} />
-    if (value === 'session') return <SessionSettingsPanel controller={controller} loading={state.loading} modelRequestConfig={state.modelRequestConfig} conversationImageConfig={state.conversationImageConfig} />
+    if (value === 'session') return <SessionSettingsPanel controller={controller} loading={state.loading} modelRequestConfig={state.modelRequestConfig} conversationImageConfig={state.conversationImageConfig} toolAutoAsyncConfig={state.toolAutoAsyncConfig} />
     if (value === 'data') return <DataSettingsPanel dataDirectory={dataDirectory} loading={state.loading} />
     if (value === 'groups') return (
       <GroupsSettingsPanel

@@ -25,6 +25,7 @@ export type SettingsPanelState = {
   toolWorkDirectory: any
   modelRequestConfig: any
   conversationImageConfig: any
+  toolAutoAsyncConfig: any
   requestRecords: any
   requestRecordViewOptions: any
   accessSettings: any
@@ -103,6 +104,7 @@ export function readSettingsPanelState(controller: any): SettingsPanelState {
     toolWorkDirectory: state.toolWorkDirectory,
     modelRequestConfig: state.modelRequestConfig,
     conversationImageConfig: state.conversationImageConfig,
+    toolAutoAsyncConfig: state.toolAutoAsyncConfig,
     requestRecords: state.requestRecords,
     requestRecordViewOptions,
     accessSettings: state.accessSettings,
