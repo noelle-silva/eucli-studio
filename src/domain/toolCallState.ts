@@ -13,6 +13,8 @@ export function toolStateText(value: unknown, fallback = ''): string {
   if (state === 'approved') return '已同意'
   if (state === 'rejected') return '已拒绝'
   if (state === 'running') return '运行中'
+  // async_pending 表示这次调用已转交后台继续跑：它仍在进行，只是换了个执行位置。
+  if (state === 'async_pending') return '已转后台'
   if (state === 'completed') return '已完成'
   if (state === 'error') return '失败'
   if (state === 'denied') return '已拒绝'
@@ -35,7 +37,8 @@ export function toolStateTone(value: unknown): ToolTone {
   const state = String(value || '').trim()
   if (state === 'completed' || state === 'approved') return 'success'
   if (state === 'error' || state === 'failed' || state === 'denied' || state === 'rejected' || state === 'cancelled' || state === 'canceled') return 'danger'
-  if (state === 'running' || state === 'needs_confirmation') return 'warning'
+  // async_pending 与运行中同档：调用还在进行，只是换了个执行位置。
+  if (state === 'running' || state === 'needs_confirmation' || state === 'async_pending') return 'warning'
   return ''
 }
 
@@ -50,12 +53,17 @@ export function toolResultTone(value: unknown): ToolTone {
 // toolCallPhase 是工具块左侧状态圆的唯一判定：
 // 结果事实优先（result 存在即已定论），没有结果时才退回调用状态。
 export function toolCallPhase(part: any): ToolCallPhase {
+  const state = String(part?.state || '').trim()
+  // async_pending 必须排在结果判定之前：转后台的部件带的是「到点那一刻的快照结果」，
+  // 它的 status 是 success 而不是终局。真正跑完与否由后台任务回灌决定，
+  // 所以这里既不能读成成功，也不能读成失败——调用仍在进行。
+  if (state === 'async_pending') return 'running'
+
   const result = part?.result && typeof part.result === 'object' ? part.result : null
   const resultTone = toolResultTone(result?.status)
   if (resultTone === 'danger') return 'error'
   if (resultTone === 'success') return 'success'
 
-  const state = String(part?.state || '').trim()
   if (state === 'needs_confirmation') return 'pending'
   const stateTone = toolStateTone(state)
   if (stateTone === 'danger') return 'error'

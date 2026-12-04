@@ -14,6 +14,12 @@ describe('工具调用状态词表', () => {
     expect(toolResultStatusText('weird')).toBe('weird')
   })
 
+  // 转后台的部件有自己的一句中文：它没被并进「运行中」，用户在卡片上要能看出
+  // 这次调用换了执行位置，而不是以为它还堵在原来的位置。
+  it('已转后台的调用有自己的文案', () => {
+    expect(toolStateText('async_pending')).toBe('已转后台')
+  })
+
   it('色相位按失败、成功、等待确认、运行中归类', () => {
     expect(toolStateTone('error')).toBe('danger')
     expect(toolStateTone('completed')).toBe('success')
@@ -21,6 +27,12 @@ describe('工具调用状态词表', () => {
     expect(toolStateTone('requested')).toBe('')
     expect(toolResultTone('success')).toBe('success')
     expect(toolResultTone('failure')).toBe('danger')
+  })
+
+  // 语气与「运行中」同档：转后台不等于结束。
+  it('已转后台的语气与运行中同档', () => {
+    expect(toolStateTone('async_pending')).toBe('warning')
+    expect(toolStateTone('async_pending')).toBe(toolStateTone('running'))
   })
 })
 
@@ -44,5 +56,13 @@ describe('工具调用状态圆相位', () => {
     expect(toolCallPhase({ state: 'completed', result: { status: 'odd' } })).toBe('success')
     expect(toolCallPhase({ state: 'needs_confirmation', result: { status: 'odd' } })).toBe('pending')
     expect(toolCallPhase({ state: 'running', result: { status: 'odd' } })).toBe('running')
+  })
+
+  // 转后台的部件带的是「到点那一刻的快照」，它的 result.status 是 success 却不是终局；
+  // 状态点必须保持进行中，不能被这份快照读成成功、也不能读成失败。
+  it('已转后台的调用保持进行中，不被快照结果改判', () => {
+    expect(toolCallPhase({ state: 'async_pending' })).toBe('running')
+    expect(toolCallPhase({ state: 'async_pending', result: { status: 'success' } })).toBe('running')
+    expect(toolCallPhase({ state: 'async_pending', result: { status: 'failed' } })).toBe('running')
   })
 })
