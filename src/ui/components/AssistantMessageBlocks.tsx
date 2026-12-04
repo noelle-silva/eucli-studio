@@ -15,7 +15,7 @@ import { AssistantMessageHost } from '../../render/assistantMessageHost'
 import type { AiChatToastOptions } from '../../gateway/capabilities'
 import { readToolConfirmationInfo } from '../../domain/toolConfirmation'
 import { normalizeDurationMs } from '../../domain/messageTiming'
-import { toolCallPhase, toolResultStatusText, toolStateText } from '../../domain/toolCallState'
+import { toolCallPhase, toolPhaseText, toolPhaseTone, toolResultStatusText, toolStateText, toolToneTextColor } from '../../domain/toolCallState'
 import { toolLiveElapsedMs, toolRunAnchorMs } from '../../domain/toolRunTiming'
 import type { ReasoningDisplayMode } from '../../domain/reasoningDisplay'
 import { AssistantReasoningPanel } from './AssistantReasoningPanel'
@@ -307,18 +307,7 @@ function ToolSessionCard(props: {
 }
 
 // 工具块状态文字：与左侧圆点同源（toolCallPhase），块标题右侧只留一句结论。
-const TOOL_PHASE_TEXT: Record<string, string> = {
-  success: '成功',
-  error: '失败',
-  pending: '等待确认',
-  running: '运行中',
-}
-const TOOL_PHASE_COLOR: Record<string, string> = {
-  success: 'var(--studio-success-text)',
-  error: 'var(--studio-danger-text)',
-  pending: 'var(--studio-warning-text)',
-  running: 'var(--studio-text-secondary)',
-}
+// 文案与颜色都由 toolCallState 唯一表给出，这里不再各留一份相位字典。
 
 // 工具子块：标题、状态、工具名 / callid 与块操作同处块内头部，正文只渲染工具数据。
 function ToolBlockCard(props: {
@@ -363,8 +352,8 @@ function ToolBlockCard(props: {
       <Box className="fw-tool-header" sx={{ minWidth: 0 }}>
         <Box className="fw-tool-title">
           <Box component="span">{title}</Box>
-          <Box component="span" sx={{ fontSize: 12, fontWeight: 800, color: TOOL_PHASE_COLOR[phase] }}>
-            {TOOL_PHASE_TEXT[phase]}
+          <Box component="span" sx={{ fontSize: 12, fontWeight: 800, color: toolToneTextColor(toolPhaseTone(phase)) }}>
+            {toolPhaseText(phase)}
           </Box>
         </Box>
         <Stack direction="row" spacing={0.75} alignItems="center" data-tool-meta sx={{ minWidth: 0, overflow: 'hidden' }}>

@@ -64,6 +64,9 @@ export type ColorThemeColors = {
   successText: string
   dangerText: string
   warningText: string
+  // 扩展：已转异步专用蓝。全应用只有这一个状态用它。
+  asyncBg: string
+  asyncText: string
   // 扩展：System 角色专用
   systemBg: string
   systemBorder: string

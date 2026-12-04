@@ -6,6 +6,12 @@ import { interpolate, wcagContrast } from 'culori'
 // 这是唯一的固定语义色：System 角色在全部主题下都保持紫色身份，故不参与基础色派生。
 const SYSTEM_ACCENT = '#7c3aed'
 
+// ASYNC_ACCENT 是「已转异步」的专属蓝：它是状态语义而不是主题身份色，
+// 全应用只给这一个状态用，因此与 System 紫同样按固定语义色处理、不跟随主题漂移。
+// 若跟着主题的 primary/secondary 走，某些主题下会与「进行中」或链接色撞成一片，
+// 专属色就失去辨识意义了。
+const ASYNC_ACCENT = '#2563eb'
+
 // ============================================================
 // 颜色运算工具：混合、透明度、明暗调整
 // ============================================================
@@ -130,6 +136,10 @@ export function deriveFullColorTheme(base: BaseColors, mode: ColorThemeMode): Co
     successText: isDark ? lighten(base.success, 0.15) : darken(base.success, 0.1),
     dangerText: isDark ? lighten(base.danger, 0.15) : darken(base.danger, 0.1),
     warningText: isDark ? lighten(base.warning, 0.15) : darken(base.warning, 0.1),
+
+    // 已转异步专属蓝：底色取淡蓝，文字色按表面明暗取可读的深/浅蓝。
+    asyncBg: withAlpha(ASYNC_ACCENT, 0.12),
+    asyncText: ensureContrast(isDark ? lighten(ASYNC_ACCENT, 0.2) : darken(ASYNC_ACCENT, 0.1), base.surface, 3),
 
     // System 角色专用：文字色按底色对比度自适应，暗色主题下不至于不可读。
     systemBg: withAlpha(SYSTEM_ACCENT, 0.08),

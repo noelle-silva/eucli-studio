@@ -41,6 +41,9 @@ export function colorThemeCssVariables(colors: ColorThemeColors) {
     '--studio-success-text': colors.successText,
     '--studio-danger-text': colors.dangerText,
     '--studio-warning-text': colors.warningText,
+    // 已转异步专属蓝：全应用只有这一个状态用它。
+    '--studio-async-bg': colors.asyncBg,
+    '--studio-async-text': colors.asyncText,
     '--studio-system-bg': colors.systemBg,
     '--studio-system-border': colors.systemBorder,
     '--studio-system-text': colors.systemText,

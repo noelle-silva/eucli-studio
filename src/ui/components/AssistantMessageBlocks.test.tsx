@@ -119,6 +119,13 @@ describe('工具调用状态圆', () => {
     const el = renderTool({ state: 'running' })
     expect(phaseOf(el)).toEqual({ phase: 'running', label: '工具调用进行中' })
   })
+
+  // 已转异步：调用已交给后台，状态点表达「本次调用已结束」，不转圈也不打勾。
+  // 部件带着到点那一刻的成功快照，这个断言同时钉住它不被读成成功。
+  it('已转异步时圆为已结束相位，不被快照结果改判', () => {
+    const el = renderTool({ state: 'async_pending', result: { id: 'r1', status: 'success', content: '跑了一部分' } })
+    expect(phaseOf(el)).toEqual({ phase: 'settled', label: '工具调用已转异步' })
+  })
 })
 
 // 工具子块的头部：标题、块操作与 callid 同处一层，不再另起一条标题行。
@@ -160,7 +167,29 @@ describe('工具块头部结构', () => {
     expect(meta?.textContent).toContain('call-9')
   })
 
+  // 块标题右侧的那句结论同样来自唯一映射：已转异步写「已转异步」，不是「运行中」。
+  it('已转异步在块标题写「已转异步」', () => {
+    const el = renderWithParts([
+      {
+        id: 'p1',
+        type: 'tool',
+        callId: 'call-9',
+        toolName: 'shell_command',
+        state: 'async_pending',
+        input: {},
+        result: { id: 'r1', status: 'success', content: '跑了一部分' },
+      },
+    ])
+
+    click(el.querySelector('[aria-label="展开工具会话"]'))
+    const title = el.querySelector('.fw-tool-header .fw-tool-title')
+    expect(title?.textContent).toContain('已转异步')
+    expect(title?.textContent).not.toContain('成功')
+    expect(title?.textContent).not.toContain('运行中')
+  })
+
   it('正文不再显示输入参数与返回内容标签', () => {
+
     const el = renderWithParts([
       {
         id: 'p1',
