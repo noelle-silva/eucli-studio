@@ -16,7 +16,7 @@
           "to": "eucli-studio-app.exe"
         },
         {
-          "from": "src-tauri/target/release/eucli-studio-backend.exe",
+          "from": "src-tauri/binaries/eucli-studio-backend-x86_64-pc-windows-msvc.exe",
           "to": "eucli-studio-backend.exe"
         },
         {
@@ -39,7 +39,7 @@
           "to": "eucli-studio-app.exe"
         },
         {
-          "from": "src-tauri/target/debug/eucli-studio-backend.exe",
+          "from": "src-tauri/binaries/eucli-studio-backend-x86_64-pc-windows-msvc.exe",
           "to": "eucli-studio-backend.exe"
         },
         {
