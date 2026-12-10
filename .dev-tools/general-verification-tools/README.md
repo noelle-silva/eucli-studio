@@ -9,6 +9,7 @@
 | 原子 | 入口 | 职责 |
 | --- | --- | --- |
 | [`verify-static-lint`](verify-static-lint/README.md) | `node .dev-tools/general-verification-tools/verify-static-lint/run.mjs` | 三语言统一静态检查：`tsc --noEmit`、`eslint .`、Go `golangci-lint`、Rust `cargo clippy -- -D warnings`；`--rust-test` 复用同一零污染保护执行 Rust 单测 |
+| [`verify-testdata`](verify-testdata/README.md) | `node .dev-tools/general-verification-tools/verify-testdata/run.mjs` | 测试数据真机验收：隔离命名租约 + 真实 Go 本地侧车 + 真实 WebSocket IPC，覆盖 `connected-ready` 预设、增量注入、冻结异常样本反证与 `clean` 安全回收 |
 | [`verify-ui-light`](verify-ui-light/README.md) | `node .dev-tools/general-verification-tools/verify-ui-light/run.mjs` | 轻量档界面验收：隔离 Vite 开发服务器 + 真实 Go 本地侧车 + 无头 `playwright-cli`，覆盖启动握手与配置落盘回环 |
 | [`verify-ui-property`](verify-ui-property/README.md) | `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs` | 代码层 `fast-check` 属性测试与界面层确定性随机交互探索，固定种子可复现 |
 | [`verify-desktop-silent`](verify-desktop-silent/README.md) | `node .dev-tools/general-verification-tools/verify-desktop-silent/run.mjs` | 完整静默实机档：真实 Tauri 桌面程序 + WebView2 CDP + 退出后进程树/端口回收核验 |
@@ -20,10 +21,16 @@
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-version-check` | 静态检查与版本一致性 |
-| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-rust` → `atom-test-property` | 全部单测与属性测试 |
+| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` | 全部单测（含测试数据单测）与属性测试 |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量档界面验收 + 界面随机交互探索 |
 | `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 快速闭环（内部嵌套调用 `verify-static`） |
-| `verify-all` | `verify-static` → `verify-unit` → `verify-ui-fast` → `atom-desktop-silent` | 整仓完整验收 |
+| `verify-all` | `verify-static` → `verify-unit` → `verify-ui-fast` → `atom-inst-testdata` → `atom-desktop-silent` | 整仓完整验收（含测试数据真机端到端） |
+
+测试数据相关动作：
+
+- `atom-test-testdata`：`eucli-testdata` 单测与 `verify-testdata` 辅助断言单测；
+- `atom-inst-testdata`：真实 `eucli-inst` 租约 + 真实本地侧车的测试数据端到端验收；
+- `testdata-list`：列出生成器当前挂载的全部预设与主题。
 
 在仓库根运行封装：
 
@@ -33,4 +40,4 @@ eucli-run run eucli-studio verify-fast
 
 封装统一使用 `ProcessStartInfo('cmd.exe')` `/d /c` 的无插值命令形态：只按动作名从 `eucli-run.json` 取值，不做 PowerShell 变量插值，失败立即透传退出码。因此任意封装都可以安全地嵌套引用其他封装；也可在仓库根直接以 `pwsh` 执行同名动作命令完成同样演练。
 
-<!-- edm-dep: eucli-run.json @ 9b8b66615949 -->
+<!-- edm-dep: eucli-run.json @ 0451f24a73b2 -->
