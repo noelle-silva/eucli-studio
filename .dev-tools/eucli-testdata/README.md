@@ -13,11 +13,11 @@
 
 在仓库根运行：
 
-```text
+```powershell
 node .dev-tools/eucli-testdata/cli.mjs list --json
-node .dev-tools/eucli-testdata/cli.mjs generate --out "E:/Temp/eucli-demo"
-node .dev-tools/eucli-testdata/cli.mjs generate --out "E:/Temp/eucli-demo" --append --json
-node .dev-tools/eucli-testdata/cli.mjs clean --out "E:/Temp/eucli-demo" --json
+node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-demo"
+node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-demo" --append --json
+node .dev-tools/eucli-testdata/cli.mjs clean --out "$env:TEMP\eucli-demo" --json
 ```
 
 `generate` 的常用参数：
@@ -74,24 +74,24 @@ node .dev-tools/eucli-testdata/cli.mjs clean --out "E:/Temp/eucli-demo" --json
 
 ## 单仓用法
 
-```text
+```powershell
 # 全新引导态
-node .dev-tools/eucli-testdata/cli.mjs generate --out "E:/Temp/eucli-fresh" --preset fresh-onboarding --json
+node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-fresh" --preset fresh-onboarding --json
 
 # 连接就绪：指向本机 eucli-box 隔离实例
-node .dev-tools/eucli-testdata/cli.mjs generate --out "E:/Temp/eucli-ready" --preset connected-ready \
+node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-ready" --preset connected-ready `
   --box-url http://127.0.0.1:19001 --box-key demo-access-key --json
 
 # 追加定向注入（批次 2），与既有偏好、连接信息共存
-node .dev-tools/eucli-testdata/cli.mjs generate --out "E:/Temp/eucli-ready" --append \
+node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-ready" --append `
   --topics custom-inject --custom-json '{"clientState":{"demoMarker":"ready"}}' --json
 
 # 大规模侧栏布局
-node .dev-tools/eucli-testdata/cli.mjs generate --out "E:/Temp/eucli-stress" --preset stress-layout --scale 3 \
+node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-stress" --preset stress-layout --scale 3 `
   --box-url http://127.0.0.1:19001 --box-key demo-access-key --json
 
 # 冻结损坏样本（独立目录，不支持 --append）
-node .dev-tools/eucli-testdata/cli.mjs generate --out "E:/Temp/eucli-legacy" --topics corrupt-and-legacy --json
+node .dev-tools/eucli-testdata/cli.mjs generate --out "$env:TEMP\eucli-legacy" --topics corrupt-and-legacy --json
 ```
 
 ## 双实例联调：接入 eucli-box 的 studio-showcase 租约
