@@ -105,6 +105,16 @@ export default defineConfig({
     // 端口取自启动配置（launch/launch.local.json 的 devServerPort），缺省 1431。
     port: devServerPort(),
     strictPort: true,
+    watch: {
+      // 排除 Rust / Go 构建产物与发版目录，避免 chokidar 扫描上万文件拖慢依赖预打包与首屏加载。
+      ignored: [
+        '**/src-tauri/**',
+        '**/backend-go/**',
+        '**/dist/**',
+        '**/dist-app/**',
+        '**/.tmp/**',
+      ],
+    },
   },
   envPrefix: ['VITE_', 'TAURI_'],
   build: {
