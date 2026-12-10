@@ -31,7 +31,9 @@
 两档清单都让运行数据落在租约隔离目录，不弹出桌面窗口，也不改写源码工作区：
 
 - `eucli-inst.toml`（轻量快检档）：分配动态 `web` 端口与隔离目录，由 `scripts/dev-web-harness.mjs` 拉起已编译的 Go 侧车与 Vite 开发服务器。开发服务器仅在开发期注册只读的 `/__studio_dev_endpoint`，把侧车 WebSocket 地址、会话令牌与数据目录交给浏览器；正式构建与 Tauri 运行路径完全不经过这条通道。
-- `eucli-inst-desktop.toml`（完整静默实机档）：分配动态 `cdp` 调试端口与隔离目录，把 `launch/launch.local.tpl.json` 渲染到租约临时目录，由 `scripts/launch-desktop-silent.mjs` 在临时目录内组装独立运行副本后，以 `--fw-launched --fw-action hide` 静默拉起桌面程序，并对 WebView2 注入远程调试端口。
+- `eucli-inst-desktop.toml`（完整静默实机档）：分配动态 `cdp` 调试端口与隔离目录，把实例名与隔离数据目录以 `STUDIO_SILENT_INSTANCE` / `STUDIO_SILENT_DATA_DIR` 注入托管进程；由 `scripts/launch-desktop-silent.mjs` 在临时目录内组装独立运行副本时，用 `JSON.stringify` 直接写出合法的 `launch.local.json`（不再经过字面替换模板，避免 Windows 路径反斜杠触发 JSON 转义错误），再以 `--fw-launched --fw-action hide` 静默拉起桌面程序，并对 WebView2 注入远程调试端口。
+
+完整静默实机档的端到端自动化验收由 [verify-desktop-silent](../.dev-tools/general-verification-tools/verify-desktop-silent/README.md) 承担：真实拉起桌面程序、经 WebView2 CDP 完成运行时检查，并核验退出后的进程树回收与端口关闭。
 
 两档各自需要一个前置产物，并用模板变量传入：
 
