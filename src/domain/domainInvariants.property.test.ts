@@ -322,7 +322,7 @@ const navigationChatsArb = fc.uniqueArray(
 )
 
 describe('chatNavigation 属性不变量', () => {
-  it('相邻导航对称、无自环且首末边界稳定', () => {
+  it('相邻导航对称、无自环且首末端点稳定', () => {
     fc.assert(
       fc.property(navigationChatsArb, (orderedChats) => {
         const ids = orderedChats.map((chat) => chat.id)
