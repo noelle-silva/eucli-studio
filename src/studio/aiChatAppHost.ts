@@ -17,6 +17,28 @@ type BackendEndpoint = {
   token: string
 }
 
+export type StudioDevEndpoint = {
+  url: string
+  token: string
+  dataDir: string
+}
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+// 仅由浏览器开发模式（import.meta.env.DEV && !isTauriRuntime()）调用。
+// 返回 eucli-inst 轻量快检档注入的侧车地址、会话令牌与隔离数据目录。
+export async function readStudioDevEndpoint(): Promise<StudioDevEndpoint> {
+  const response = await fetch('/__studio_dev_endpoint', { cache: 'no-store' })
+  if (!response.ok) throw new Error(`读取开发桥接端点失败：HTTP ${response.status}`)
+  const payload = (await response.json()) as Partial<StudioDevEndpoint>
+  const url = String(payload?.url || '').trim()
+  const token = String(payload?.token || '').trim()
+  if (!url || !token) throw new Error('开发桥接端点缺少 url 或 token')
+  return { url, token, dataDir: String(payload?.dataDir || '').trim() }
+}
+
 export type AiChatAppRuntime = {
   controller: AiChatController
   bootstrap: StudioBootstrap
@@ -94,7 +116,7 @@ function createEucliStudioHostApi(options: AiChatAppHostOptions) {  return {
     },
     ui: {
       showToast: options.showToast,
-      startDragging: () => getCurrentWindow().startDragging(),
+      startDragging: () => (isTauriRuntime() ? getCurrentWindow().startDragging() : Promise.resolve()),
     },
     clipboard: {
       writeText,
@@ -111,6 +133,16 @@ function createEucliStudioHostApi(options: AiChatAppHostOptions) {  return {
 }
 
 async function createBackendEndpoint() {
+  if (import.meta.env.DEV && !isTauriRuntime()) {
+    const endpoint = await readStudioDevEndpoint()
+    return {
+      mode: 'direct',
+      transport: 'local-websocket',
+      protocolVersion: AI_CHAT_DIRECT_PROTOCOL_VERSION,
+      url: endpoint.url,
+      token: endpoint.token,
+    }
+  }
   const endpoint = await invoke<BackendEndpoint>('backend_endpoint')
   return {
     mode: 'direct',
