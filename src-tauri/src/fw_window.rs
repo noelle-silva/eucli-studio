@@ -57,6 +57,10 @@ struct WindowBounds {
 
 pub(crate) fn parse_fw_args() -> FwArgs {
     let args: Vec<String> = std::env::args().collect();
+    parse_fw_args_from(&args)
+}
+
+fn parse_fw_args_from(args: &[String]) -> FwArgs {
     let mut fw = FwArgs {
         launched: false,
         action: "toggle".into(),
@@ -464,4 +468,32 @@ fn write_stdout_json_line(value: serde_json::Value) {
     let mut out = std::io::stdout();
     let _ = writeln!(out, "{}", value);
     let _ = out.flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_fw_args_from;
+
+    fn collect_args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| item.to_string()).collect()
+    }
+
+    #[test]
+    fn parse_fw_args_from_reads_launched_hide() {
+        let parsed = parse_fw_args_from(&collect_args(&[
+            "exe",
+            "--fw-launched",
+            "--fw-action",
+            "hide",
+        ]));
+        assert!(parsed.launched);
+        assert_eq!(parsed.action, "hide");
+    }
+
+    #[test]
+    fn parse_fw_args_from_uses_defaults_without_flags() {
+        let parsed = parse_fw_args_from(&collect_args(&["exe"]));
+        assert!(!parsed.launched);
+        assert_eq!(parsed.action, "toggle");
+    }
 }
