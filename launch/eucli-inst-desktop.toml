@@ -1,0 +1,24 @@
+version = 1
+app = "eucli-studio"
+
+[resources]
+ports = ["cdp"]
+dirs = ["data", "temp", "logs", "user_data", "evidence"]
+
+[[render]]
+template = "launch/launch.local.tpl.json"
+target = "{{dir.temp}}/launch.local.json"
+
+[env]
+STUDIO_SILENT_APP_DIR = "{{var.app_dir}}"
+STUDIO_SILENT_TEMP_DIR = "{{dir.temp}}"
+STUDIO_SILENT_CDP_PORT = "{{port.cdp}}"
+
+[[process]]
+name = "desktop-silent"
+cmd = ["node", "scripts/launch-desktop-silent.mjs"]
+ready = { http = "http://127.0.0.1:{{port.cdp}}/json/version", timeout_ms = 60000 }
+
+[protect]
+paths = ["data"]
+git_clean = true
