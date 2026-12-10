@@ -21,11 +21,11 @@ test('list --json 输出稳定结构', () => {
   assert.equal(payload.ok, true)
   assert.deepEqual(
     payload.presets.map((preset) => preset.name),
-    ['fresh-onboarding'],
+    ['connected-ready', 'disconnected', 'fresh-onboarding', 'stress-layout'],
   )
   assert.deepEqual(
     payload.topics.map((topic) => topic.name),
-    ['base'],
+    ['base', 'bulk-layout', 'connection', 'corrupt-and-legacy', 'custom-inject', 'preferences'],
   )
   assert.equal(payload.topics[0].category, 'base')
   assert.equal(payload.topics[0].standaloneRaw, false)

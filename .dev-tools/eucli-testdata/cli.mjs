@@ -3,6 +3,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import './topics/base.mjs'
+import './topics/bulk-layout.mjs'
+import './topics/connection.mjs'
+import './topics/corrupt-and-legacy.mjs'
+import './topics/custom-inject.mjs'
+import './topics/preferences.mjs'
+import './presets.mjs'
 import { clean } from './engine/lifecycle.mjs'
 import { defaultRegistry } from './engine/registry.mjs'
 import { DEFAULT_SCALE, DEFAULT_SEED, generate } from './engine/runner.mjs'
@@ -285,7 +291,9 @@ function runClean(argv) {
     throw new CliUsageError('clean 需要 --out <dir>')
   }
 
-  const result = clean({ outDir: options.out, root: options.root })
+  const cleaned = clean({ outDir: options.out, root: options.root })
+  // removed 是清理后的可核验事实：目录是否真的从文件系统中消失。
+  const result = { ...cleaned, removed: !fs.existsSync(cleaned.outDir) }
   if (options.json) {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
   } else {
