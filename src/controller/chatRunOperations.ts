@@ -11,7 +11,6 @@ import {
   isTerminalEbRunStatus,
   latestEbRunCardForTarget,
   markEbRoleRunCardCancelled,
-  registerEbRoleRunCard,
 } from '../domain/activeRunCards'
 import { pendingChatForTarget } from '../domain/pendingChat'
 import {
@@ -113,10 +112,6 @@ export function createChatRunOperations(
     return { ids, headMid }
   }
 
-  function activeBranchHasActiveRun(roleId: string, sessionId: string, chat: any) {
-    return activeBranchHasActiveRunForTarget('role', roleId, sessionId, chat)
-  }
-
   function activeBranchHasActiveRunForTarget(targetKind: ChatTargetKind, targetId: string, sessionId: string, chat: any) {
     const cards = activeEbRunCardsForTarget(getState(), targetKind, targetId, sessionId)
     const path = activeBranchMessagePath(chat)
@@ -142,28 +137,6 @@ export function createChatRunOperations(
     return true
   }
 
-  function dependencyMessageIdsForRunStart(chat: any, anchorMessageId: string) {
-    const anchor = String(anchorMessageId || '').trim()
-    if (!chat || !anchor) return []
-    const messages = Array.isArray(chat?.messages) ? chat.messages : []
-    const byId = new Map<string, any>()
-    for (const message of messages) {
-      const id = String(message?.id || '').trim()
-      if (id && !byId.has(id)) byId.set(id, message)
-    }
-    const ids: string[] = []
-    const seen = new Set<string>()
-    let current = anchor
-    while (current && !seen.has(current)) {
-      seen.add(current)
-      const message = byId.get(current) || null
-      if (!message) break
-      ids.push(current)
-      current = String((message as any)?.parentMid || '').trim()
-    }
-    return ids
-  }
-
   // noteRunFollowIntent 只记录本地的「跟随意图」：运行卡是后台事实，由运行事件登记，
   // 发送流程不再顺手在本地建卡——同一件事不允许有两个来源。
   function noteRunFollowIntent(run: EbRunState, fallback: { roleId: string; groupId?: string; workspaceId?: string; sessionId?: string; startedFromPending?: boolean; pendingChatId?: string }) {
@@ -179,10 +152,6 @@ export function createChatRunOperations(
     const targetKind: ChatTargetKind = workspaceId ? 'workspace' : groupId ? 'group' : 'role'
     const targetId = workspaceId ? workspaceTargetId(workspaceId, roleId) : groupId || roleId
     if (fallback.startedFromPending && targetId && sessionId) void activateResolvedPendingSelection(targetKind, targetId, sessionId, fallback.pendingChatId)
-  }
-
-  function isCurrentRoleSession(roleId: string, sessionId: string) {
-    return isCurrentTargetSession('role', roleId, sessionId)
   }
 
   function isCurrentTargetSession(targetKind: ChatTargetKind, targetId: string, sessionId: string) {
@@ -309,7 +278,6 @@ export function createChatRunOperations(
     let sessionId = String(state.sessionId || input.sessionId || '').trim()
     let followMessageId = String(state.lastMessageId || '').trim()
     const runAnchorMessageId = String(follow?.ancestorMessageId || input.contextMessageId || input.userMessageId || input.parentMessageId || '').trim()
-    const dependencyMessageIds = dependencyMessageIdsForRunStart(sa.activeChatFromData(), runAnchorMessageId)
     noteRunFollowIntent(state, { roleId: input.roleId, groupId, workspaceId, sessionId, startedFromPending, pendingChatId: startedFromPendingChatId })
     // 草稿会话真实建立：把桌面上那条临时条目按原位转成正式引用。
     if (startedFromPending && startedFromPendingChatId && sessionId) {
@@ -412,7 +380,6 @@ export function createChatRunOperations(
   }
 
   async function runRoleFromUserMessage(input: { roleId: string; workspaceId?: string; sessionId: string; userMessageId: string }, operationText: string, opts?: ExistingMessageRunOptions) {
-    const state = getState()
     const userMessageId = String(input.userMessageId || '').trim()
     if (!userMessageId) return false
     if (!(await waitForCurrentChatSettingsSave())) return false
@@ -440,7 +407,6 @@ export function createChatRunOperations(
   }
 
   async function runRoleFromContextMessage(input: { roleId: string; workspaceId?: string; sessionId: string; contextMessageId: string }, operationText: string, opts?: ExistingMessageRunOptions) {
-    const state = getState()
     const contextMessageId = String(input.contextMessageId || '').trim()
     if (!contextMessageId) return false
     if (!(await waitForCurrentChatSettingsSave())) return false
@@ -468,7 +434,6 @@ export function createChatRunOperations(
   }
 
   async function runGroupSpeakerSequence(input: { groupId: string; sessionId: string; roleIds: string[]; operationText: string; contextMessageId?: string; message?: string; attachments?: any[]; parentMessageId?: string; clearComposerDraftKey?: string; hookPromptMode?: string; hookPromptPresetId?: string; stream?: boolean }, opts?: ExistingMessageRunOptions) {
-    const state = getState()
     const groupId = String(input.groupId || '').trim()
     let sessionId = String(input.sessionId || '').trim()
     let contextMessageId = String(input.contextMessageId || '').trim()
@@ -578,7 +543,7 @@ export function createChatRunOperations(
     const hookSelection = chatHookPromptSelection(pendingChat || currentChat)
     const stream = pendingChat ? chatStreamEnabled(pendingChat) : undefined
 
-    let chat = pendingChat ? null : currentChat
+    const chat = pendingChat ? null : currentChat
     let sessionId = String(chat?.id || '').trim()
     if (sessionId) sessionId = String(chat?.id || sessionId).trim()
     const forkFromMid = String(opts?.forkFromMid || '').trim()

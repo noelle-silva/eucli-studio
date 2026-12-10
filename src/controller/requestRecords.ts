@@ -152,7 +152,6 @@ export function createRequestRecordsController(deps: {
   }
 
   function setRequestRecordLimitDraft(value: any) {
-    const { box } = currentBox()
     patchBox({ limitDraft: String(value ?? '') })
     deps.emit()
   }

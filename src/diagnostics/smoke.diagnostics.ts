@@ -151,7 +151,7 @@ export function installSmokeDiagnostics(deps: SmokeDiagnosticsDeps) {
     })
 
     await runStep('切换会话', async () => {
-      const { box: current, roleId } = box()
+      const { box: current } = box()
       const currentId = text(current?.activeChatId)
       const other = (Array.isArray(current?.chatMetas) ? current.chatMetas : [])
         .map((meta: any) => text(meta?.id))

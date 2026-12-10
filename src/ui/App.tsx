@@ -211,7 +211,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const sessionKeepAliveLimit = normalizeSessionKeepAliveLimit((data?.settings as any)?.sessionKeepAliveLimit)
   const stickersEnabled = !!data?.settings?.stickers?.enabled
   const stickerMap = data?.settings?.stickers?.map
-  const stickerCategories = Array.isArray(data?.settings?.stickers?.categories) ? data.settings.stickers.categories : []
   const bgAlpha = transparentChatBg ? wallpaperVeilAlpha(chatBgOpacity, chatBgBlur) : 1
   const wallpaper = React.useMemo(
     () => normalizeWallpaperSettings(data?.settings?.wallpaper),
@@ -307,7 +306,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     (action: string) => chatSettingsSavingStatuses.find((item: any) => String(item?.action || '') === action) || null,
     [chatSettingsSavingStatuses],
   )
-  const chatSettingsModelSaving = !!chatSettingsSavingFor('model')
   const chatSettingsReasoningSaving = !!chatSettingsSavingFor('reasoning')
   const chatSettingsStreamSaving = !!chatSettingsSavingFor('stream')
   const chatSettingsHookSaving = !!chatSettingsSavingFor('hook')
@@ -369,7 +367,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     setFavoriteSearchText,
     favoriteSearchInputRef,
     favoriteDialog,
-    setFavoriteDialog,
     createFavoriteFolder,
     setCreateFavoriteFolder,
     favoriteFolderMenu,
@@ -575,7 +572,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const {
     chatAllMessagesRaw,
     chatAllById,
-    chatAllIndexById,
     prevAiMidByAssistantId,
     activeSessionRunCards,
     activeSessionRunCardsKey,
@@ -680,12 +676,9 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const {
     treeOpen,
     setTreeOpen,
-    treePan,
     setTreePan,
-    treeScale,
     setTreeScale,
     treeDir,
-    setTreeDir,
     treePop,
     setTreePop,
     treeDragging,
@@ -830,7 +823,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     [activeSessionVersion, chatOverride],
   )
   const hasChatOverride = !!chatOverrideRef
-  const overrideProviderId = String(chatOverrideRef?.providerId || '').trim()
   const overrideModelId = String(chatOverrideRef?.modelId || '').trim()
 
   const roleModelRef = React.useMemo(
@@ -838,10 +830,8 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     // 角色默认模型随角色读写就地更新，实体域版本是失效依据。
     [domainVersion, activeRole],
   )
-  const roleProviderId = String(roleModelRef?.providerId || '').trim()
   const roleModelId = String(roleModelRef?.modelId || '').trim()
 
-  const effectiveProviderId = hasChatOverride ? overrideProviderId : roleProviderId
   const effectiveModelId = hasChatOverride ? overrideModelId : roleModelId
   const effectiveModelRef = hasChatOverride ? chatOverrideRef : roleModelRef
   const reasoningProfile = React.useMemo(() => {
@@ -1098,7 +1088,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   }, [page, sessionPageKey, activeRole?.id, activeChat?.id, activeBranchIdUi, branchNav.mid, branchNav.at])
 
   const {
-    sendFromComposer,
     onSend,
     onStop,
   } = useChatSending({

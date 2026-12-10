@@ -91,12 +91,11 @@ function createHarness() {
     },
   }
 
-  let pipeline!: ReturnType<typeof createProjectionPipeline>
   const store = createSplitStorage({
     storage,
     onCatalogInvalidated: () => pipeline.invalidateCatalog(),
   })
-  pipeline = createProjectionPipeline({
+  const pipeline = createProjectionPipeline({
     storage,
     loadSplitMeta: () => store.loadSplitMeta(),
     getSplitMetaCache: () => store.getSplitMetaCache(),

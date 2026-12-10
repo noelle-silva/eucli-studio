@@ -12,7 +12,6 @@ import {
 } from './constants'
 import {
   normalizeBranchId,
-  createDefaultChatBranching,
   normalizeChatBranching,
   resolveBranchHeadFact,
   setChatBranchHeadMid,

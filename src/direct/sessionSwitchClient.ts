@@ -10,7 +10,6 @@ import {
   type SessionScope,
   type SessionSwitchClient,
   type SessionReadOptions,
-  type SessionWireProfile,
   type SessionWindowRequest,
 } from '../protocol/sessionSwitchProtocol'
 

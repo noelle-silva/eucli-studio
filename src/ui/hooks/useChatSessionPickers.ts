@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { parseWorkspaceRoleTargetId, workspaceRoleTargetId } from '../../domain/workspaceRoleTarget'
+import { parseWorkspaceRoleTargetId } from '../../domain/workspaceRoleTarget'
 import { useEvent } from './useEvent'
 
 
@@ -32,28 +32,14 @@ export function useChatSessionPickers(deps: {
 }) {
   const {
     controller,
-    data,
     loading,
     page,
     setPage,
     setSettingsTab,
     activeTargetKind,
     activeGroup,
-    activeWorkspace,
     activeRole,
-    activeChatTargetId,
     setFavoriteChatMenu,
-    closeFavoriteChatMenu,
-    closeFavoriteFolderMenu,
-    closeFavoriteDialog,
-    closeCreateFavoriteFolder,
-    closeRenameFavoriteFolder,
-    closeDeleteFavoriteFolderConfirm,
-    closeMoveFavoriteFolderContents,
-    closeMoveFavoriteFolderDialog,
-    closeConfirmClearFavoriteFolder,
-    setFavoriteSearchOpen,
-    setFavoriteSearchText,
   } = deps
 
   const [rolePickerEl, setRolePickerEl] = React.useState<HTMLElement | null>(null)

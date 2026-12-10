@@ -5,7 +5,6 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReasoningDisplayMode } from '../../domain/reasoningDisplay'
 import { ChatMessageList } from './ChatMessageList'
-import { MessageRow } from './MessageRow'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 

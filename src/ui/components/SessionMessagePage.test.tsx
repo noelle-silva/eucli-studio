@@ -250,7 +250,7 @@ describe('渲染缓存预计算接线', () => {
 
   it('首屏提交后请求预计算，卸载时取消', async () => {
     const cancel = vi.fn()
-    const prewarmRenderCache = vi.fn((request: any) => ({ cancel }))
+    const prewarmRenderCache = vi.fn((_request: any) => ({ cancel }))
     await act(async () => {
       root.render(page({ actions: { prewarmRenderCache } }))
     })

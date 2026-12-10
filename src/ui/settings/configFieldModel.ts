@@ -35,10 +35,9 @@ export type ConfigField = {
 }
 
 // buildConfigFields 构建草稿顶层的全部可渲染字段。
-export function buildConfigFields(schemaRaw: any, defaultConfigRaw: any, userConfigRaw: any, draftConfigRaw: any): ConfigField[] {
+export function buildConfigFields(schemaRaw: any, defaultConfigRaw: any, _userConfigRaw: any, draftConfigRaw: any): ConfigField[] {
   const schema = plainObject(schemaRaw)
   const defaultConfig = plainObject(defaultConfigRaw)
-  const userConfig = plainObject(userConfigRaw)
   const draftConfig = plainObject(draftConfigRaw)
   return buildChildFields([], schema, defaultConfig, draftConfig)
 }

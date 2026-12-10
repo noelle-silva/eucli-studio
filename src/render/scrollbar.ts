@@ -41,7 +41,6 @@ export function mountHorizontalScrollbar(options: {
   hostEl.appendChild(thumb)
 
   let frame = 0
-  let handle: DomScrollbarHandle
 
   const update = () => {
     const metrics = measureCustomScrollArea(scrollEl, { allowX: true })
@@ -116,7 +115,7 @@ export function mountHorizontalScrollbar(options: {
   const content = scrollEl.firstElementChild
   if (content) observer.observe(content)
 
-  handle = {
+  const handle: DomScrollbarHandle = {
     refresh,
     destroy() {
       if (frame) cancelAnimationFrame(frame)

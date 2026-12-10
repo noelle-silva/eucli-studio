@@ -269,7 +269,7 @@ function assertSafeCssValue(value: string, fieldName: string) {
   if (/[;{}<>]/.test(v)) throw new Error(`${fieldName} 包含不允许的字符`)
   if (/gradient\s*\(/i.test(v)) throw new Error(`${fieldName} 不允许使用渐变`)
   if (/url\s*\(|expression\s*\(|@import|javascript:/i.test(v)) throw new Error(`${fieldName} 不能包含外部资源或脚本表达式`)
-  if (!/^[a-z0-9#.,%\s()\-]+$/i.test(v)) throw new Error(`${fieldName} 包含不支持的 CSS 片段`)
+  if (!/^[a-z0-9#.,%\s()-]+$/i.test(v)) throw new Error(`${fieldName} 包含不支持的 CSS 片段`)
   return v
 }
 

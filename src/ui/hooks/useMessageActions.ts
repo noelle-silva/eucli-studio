@@ -40,7 +40,6 @@ export function useMessageActions(deps: {
     renderChatId,
     activeSessionRunCards,
     activeSessionRunCardsKey,
-    chatAllById,
     onBranchSiblingSelected,
     setBranchNav,
     pauseFollow,

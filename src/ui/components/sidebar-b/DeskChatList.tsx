@@ -679,7 +679,6 @@ export function DeskChatList(props: {
 }) {
   const {
     rows,
-    desks,
     drafts,
     activeChatId,
     runningChatIds,

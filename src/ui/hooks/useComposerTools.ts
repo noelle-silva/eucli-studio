@@ -2,7 +2,7 @@ import * as React from 'react'
 import { modelCandidateKey, normalizeRoleModelCandidates, type RoleModelCandidate } from '../../domain/roleModelCandidates'
 import { normalizeModelRef } from '../../domain/modelRefUtils'
 import type { ModelSourceKind } from '../components/ModelSourcePicker'
-import { registeredModelItems, modelGroupModelItems } from '../settings/modelItemSelectors'
+import { registeredModelItems } from '../settings/modelItemSelectors'
 import { useEvent } from './useEvent'
 
 export function useComposerTools(deps: {

@@ -9,7 +9,7 @@ import type { ModelRef } from '../domain/modelRefUtils'
 import type { EbRunState } from './ebRoleRun'
 import type { RunProbe } from './runProbe'
 import type { SessionWriteGuard } from '../storage/sessionWriteGuard'
-import { COMPOSER_REFRESH_SCOPE, refreshScopes } from '../domain/uiRefreshScope'
+import { refreshScopes } from '../domain/uiRefreshScope'
 import { createDraftActions } from './actions/draftActions'
 
 export type ChatTargetKind = 'role' | 'group' | 'workspace'

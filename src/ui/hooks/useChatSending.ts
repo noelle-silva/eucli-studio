@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { useEvent } from './useEvent'
 
 // 发送只做一件事：从当前显示的那个节点发起。显示位置由 App 的唯一状态给出，
