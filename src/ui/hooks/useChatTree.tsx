@@ -524,7 +524,6 @@ export function useChatTree(deps: {
     const gapY = Number(tl.gapY || 70)
     const pad = Number(tl.pad || 22)
     const maxDepth = Math.max(0, Math.floor(Number(tl.maxDepth || 0)))
-    const maxLane = Math.max(0, Number(tl.maxLane || 0))
 
     const stepDepthX = nodeW + gapX
     const stepDepthY = nodeH + gapY

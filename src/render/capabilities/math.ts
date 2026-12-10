@@ -25,7 +25,7 @@ export function createMathCapability(deps: { mathRenderer: ReturnType<typeof cre
       // inline: \(...\)
       s = s.replace(/\\\(\s*([\s\S]*?)\s*\\\)/g, (_m, tex) => stash(String(tex || '').trim(), false))
       // inline: $...$
-      s = s.replace(/\$([^\$\n]+?)\$/g, (m, tex) => {
+      s = s.replace(/\$([^$\n]+?)\$/g, (m, tex) => {
         const t = String(tex || '').trim()
         if (!t) return m
         if (!INLINE_MATH_GUARD.test(t)) return m

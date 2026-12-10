@@ -66,13 +66,12 @@ function memoryStorage(initial: Record<string, any>) {
 
 function createHarness(roleFolder: string, providerFolder: string, state?: any) {
   const storage = memoryStorage({ [SPLIT_META_KEY]: metaDoc(roleFolder, providerFolder) })
-  let pipeline!: ReturnType<typeof createProjectionPipeline>
   const store = createSplitStorage({
     storage,
     getState: state ? () => state : undefined,
     onCatalogInvalidated: () => pipeline.invalidateCatalog(),
   })
-  pipeline = createProjectionPipeline({
+  const pipeline = createProjectionPipeline({
     storage,
     loadSplitMeta: () => store.loadSplitMeta(),
     getSplitMetaCache: () => store.getSplitMetaCache(),

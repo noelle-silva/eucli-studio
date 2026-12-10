@@ -41,7 +41,7 @@ type ScrollBox = {
 // happy-dom 不做布局：几何自己托管，scrollTop 像浏览器那样钳在合法区间。
 function makeScrollBox(el: HTMLDivElement): ScrollBox {
   let top = 0
-  let clientHeight = 200
+  const clientHeight = 200
   let scrollHeight = 500
   const maxScroll = () => Math.max(0, scrollHeight - clientHeight)
   const clamp = (value: number) => Math.min(Math.max(0, value), maxScroll())

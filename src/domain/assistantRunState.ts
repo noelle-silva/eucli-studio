@@ -1,7 +1,6 @@
 import { now, uid } from '../core/utils'
 import { writeChatMessageFields } from './chatMessageFields'
 import {
-  clearRuntimeMessageMarker,
   isRuntimeMessageInFlight,
   markRuntimeMessageInFlight,
 } from './runtimeMessageMarker'

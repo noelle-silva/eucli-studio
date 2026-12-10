@@ -29,7 +29,6 @@ import {
   reconcileEntitySaveFailure,
 } from './entityWriteReconcile'
 import {
-  createWorkspaceSession,
   deleteWorkspace,
   deleteWorkspaceIcon,
   deleteWorkspaceSession,
@@ -177,7 +176,7 @@ export function createWorkspaceManager(deps: {
   pickImageFiles?: (maxCount?: number) => Promise<any[]>
   shrinkImageDataUrl: (dataUrl: string, maxSide: number) => Promise<string>
 }) {
-  const { getState, netRequest, readWorkspaceEntity, emit, emitScope, closeModal, saveMeta, scrollToBottomSoon, showToast, activeTargetKind, activeRole, activeWorkspace, clearPendingWorkspaceChat, removeLoadedChat, sessionWrites, onChatDeleted, onWorkspaceDeleted, cleanupFavoriteRefsForChat, cleanupFavoriteRefsForTarget, pickImageFiles, shrinkImageDataUrl } = deps
+  const { getState, netRequest, readWorkspaceEntity, emitScope, closeModal, saveMeta, scrollToBottomSoon, showToast, activeTargetKind, activeRole, activeWorkspace, removeLoadedChat, sessionWrites, onChatDeleted, onWorkspaceDeleted, cleanupFavoriteRefsForChat, cleanupFavoriteRefsForTarget, pickImageFiles, shrinkImageDataUrl } = deps
   // 工作区图标的缩放上限与角色头像一致：图标按 44~64 像素显示，长边 1024 足够清晰。
   const WORKSPACE_ICON_MAX_SIDE = 1024
   let workspaceMoveSeq = 0

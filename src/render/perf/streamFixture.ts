@@ -90,6 +90,6 @@ export function countFormulas(text: string): number {
   n += (s.match(/\$\$\s*[\s\S]*?\s*\$\$/g) || []).length
   n += (s.match(/\\\[\s*[\s\S]*?\s*\\\]/g) || []).length
   n += (s.match(/\\\(\s*[\s\S]*?\s*\\\)/g) || []).length
-  n += (s.match(/\$[^\$\n]+?\$/g) || []).length
+  n += (s.match(/\$[^$\n]+?\$/g) || []).length
   return n
 }

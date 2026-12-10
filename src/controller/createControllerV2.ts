@@ -1234,11 +1234,11 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     clearChatModelOverride: () => {},
     setChatModelOverride: () => {},
     refreshModels: (pid: string, force: boolean) => refreshModels(pid, force),
-    setSideTab: (tab: string) => {},
-    setActiveRole: (rid: string) => {},
-    setActiveGroup: (gid: string) => {},
-    setActiveWorkspace: (wid: string) => {},
-    setActiveChat: (cid: string) => {},
+    setSideTab: (_tab: string) => {},
+    setActiveRole: (_rid: string) => {},
+    setActiveGroup: (_gid: string) => {},
+    setActiveWorkspace: (_wid: string) => {},
+    setActiveChat: (_cid: string) => {},
     hydrateRefImages,
   }
 

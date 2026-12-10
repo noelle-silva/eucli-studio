@@ -293,7 +293,7 @@ describe('失效打断在途读取', () => {
     let calls = 0
     const client = {
       hasFeature: () => true,
-      sessionWindow: vi.fn(async (_scope: any, chatId: string) => {
+      sessionWindow: vi.fn(async (_scope: any, _chatId: string) => {
         calls += 1
         if (calls === 1) return first.promise
         return page([msg('m-new', 10)], '')
@@ -317,7 +317,7 @@ describe('失效打断在途读取', () => {
     let calls = 0
     const client = {
       hasFeature: () => true,
-      sessionWindow: vi.fn(async (_scope: any, chatId: string) => {
+      sessionWindow: vi.fn(async (_scope: any, _chatId: string) => {
         calls += 1
         if (calls === 1) return first.promise
         return page([msg('m-new', 10)], '')
@@ -369,7 +369,7 @@ describe('失效打断在途读取', () => {
     let calls = 0
     const client = {
       hasFeature: () => true,
-      sessionWindow: vi.fn(async (_scope: any, chatId: string) => {
+      sessionWindow: vi.fn(async (_scope: any, _chatId: string) => {
         calls += 1
         if (calls === 1) return page([msg('m1', 10, { content: '第一版' })], '')
         if (calls === 2) return stale.promise
@@ -393,7 +393,7 @@ describe('失效打断在途读取', () => {
     let calls = 0
     const client = {
       hasFeature: () => true,
-      sessionWindow: vi.fn(async (_scope: any, chatId: string) => {
+      sessionWindow: vi.fn(async (_scope: any, _chatId: string) => {
         calls += 1
         if (calls === 1) return page([msg('m1', 10, { content: '第一版' })], '')
         if (calls === 2) return stale.promise
@@ -420,7 +420,7 @@ describe('失效打断在途读取', () => {
     let calls = 0
     const client = {
       hasFeature: () => true,
-      sessionWindow: vi.fn(async (_scope: any, chatId: string) => {
+      sessionWindow: vi.fn(async (_scope: any, _chatId: string) => {
         calls += 1
         if (calls === 1) return first.promise
         return page([msg('m-new', 10)], '')
@@ -442,7 +442,7 @@ describe('失效打断在途读取', () => {
     let calls = 0
     const client = {
       hasFeature: () => true,
-      sessionWindow: vi.fn(async (_scope: any, chatId: string) => {
+      sessionWindow: vi.fn(async (_scope: any, _chatId: string) => {
         calls += 1
         if (calls === 1) return first.promise
         return page([msg('m-new', 10)], '')

@@ -104,7 +104,6 @@ export function createChatInteractionActions(deps: {
       const next = normalizeReasoningEffort(effort)
       const target = captureChatSettingsTarget()
       if (!target) return showToast?.('请先创建或选择会话', { kind: 'error' })
-      const chat = target.chat
       const ok = await applyChatSettingsAction(
         target,
         'reasoning',
@@ -123,7 +122,7 @@ export function createChatInteractionActions(deps: {
       if (!target) return showToast?.('请先创建或选择会话', { kind: 'error' })
       const chat = target.chat
       const nextOn = (chat as any).streamEnabled === false
-      const ok = await applyChatSettingsAction(
+      await applyChatSettingsAction(
         target,
         'stream',
         { streamEnabled: nextOn },

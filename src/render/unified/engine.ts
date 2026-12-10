@@ -173,7 +173,7 @@ export function createUnifiedAssistantRenderEngine(capabilities: AiChatCapabilit
       html = `<pre>${esc(source)}</pre>`
     }
 
-    let safe = htmlSanitizer.sanitizeHtml(html, renderSafetyPolicy)
+    const safe = htmlSanitizer.sanitizeHtml(html, renderSafetyPolicy)
 
     // 增量提交：只对新增尾部片段做装饰。
     const commit = commitHtml(host, safe, (fragment) => {

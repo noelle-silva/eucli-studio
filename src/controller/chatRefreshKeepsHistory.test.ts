@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createChatOperationsShared } from './chatOperationsShared'
 import { createProjectionPipeline } from './projectionPipeline'
 import type { SessionScope, SessionSwitchClient } from '../protocol/sessionSwitchProtocol'

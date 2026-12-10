@@ -394,7 +394,7 @@ function buildEbRoleRunCard(
     inputMessageId: text(patchRaw.inputMessageId) || current?.inputMessageId || '',
     lastMessageId: text(patchRaw.lastMessageId) || current?.lastMessageId || text(patchRaw.inputMessageId) || current?.inputMessageId || '',
     anchorMessageId: text(patchRaw.anchorMessageId) || current?.anchorMessageId || '',
-    dependencyMessageIds: textList(patchRaw.dependencyMessageIds).length ? textList(patchRaw.dependencyMessageIds) : current?.dependencyMessageIds || [],
+    dependencyMessageIds: patchedDependencies.length ? patchedDependencies : current?.dependencyMessageIds || [],
     status: text(patchRaw.status) || current?.status || 'running',
     stream: typeof patchRaw.stream === 'boolean' ? patchRaw.stream : !!current?.stream,
     retry: hasRetryPatch ? normalizeEbRoleRunRetryInfo(patchRaw.retry) : current?.retry || null,

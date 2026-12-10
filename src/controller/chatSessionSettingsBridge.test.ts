@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { refreshScopes } from '../domain/uiRefreshScope'
 import { createChatSessionSettingsBridge } from './chatSessionSettingsBridge'
 
@@ -8,7 +8,7 @@ function createHarness(options: { failRequest?: boolean } = {}) {
   const state: any = { data: {} }
   const scopes: string[] = []
   const toasts: string[] = []
-  let applied: any = null
+  const applied: any = null
 
   const bridge = createChatSessionSettingsBridge({
     getState: () => state,

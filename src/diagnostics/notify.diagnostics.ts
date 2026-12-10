@@ -171,14 +171,13 @@ function waitFor(check: () => boolean, timeoutMs: number): Promise<boolean> {
 function waitOneFrame(timeoutMs = FRAME_TIMEOUT_MS): Promise<void> {
   return new Promise<void>((resolve) => {
     let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
     const finish = () => {
       if (settled) return
       settled = true
-      if (timer !== undefined) clearTimeout(timer)
+      clearTimeout(timer)
       resolve()
     }
-    timer = setTimeout(finish, Math.max(1, Math.min(3000, timeoutMs)))
+    const timer = setTimeout(finish, Math.max(1, Math.min(3000, timeoutMs)))
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(finish)
     else setTimeout(finish, 0)
   })

@@ -142,11 +142,6 @@ function MessageRowImpl(props: MessageRowProps) {
     onEditTextChange,
     onCancelEditMessage,
     onSaveEditMessage,
-    onStartEditMessage,
-    onCopyMessageText,
-    onSwitchBranchSibling,
-    onRegenerate,
-    onDeleteMessage,
   } = actions
 
   // 操作按钮按需挂载：鼠标悬停整行或键盘焦点进入行内（含按钮）时才创建。
