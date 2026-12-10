@@ -159,9 +159,25 @@ const branchScalarArb = fc.oneof(
   fc.constant(undefined),
 )
 
-// 时间戳保持有限数字：归一化函数会把非数字假值回落到传入基准时间，
-// 非有限值不在「可再次归一化」的真实数据域内。
-const branchTimeArb = fc.oneof(fc.integer({ min: -1000, max: MAX_TIME_MS }), fc.constant(0), fc.constant(undefined))
+// 时间戳允许一切真实脏值：归一化必须把它们收敛为有限数字，
+// 既不能把 NaN / ±Infinity / 对象之类的非数字泄露到输出，也不能破坏二次归一化幂等。
+const branchTimeArb = fc.oneof(
+  fc.integer({ min: -1000, max: MAX_TIME_MS }),
+  fc.constant(0),
+  fc.constant(undefined),
+  fc.constant('abc'),
+  fc.constant(''),
+  fc.constant('  '),
+  fc.constant(Number.NaN),
+  fc.constant(Number.POSITIVE_INFINITY),
+  fc.constant(Number.NEGATIVE_INFINITY),
+  fc.constant(true),
+  fc.constant(false),
+  fc.constant(null),
+  fc.constant({}),
+  fc.constant([]),
+  fc.stringMatching(/^-?\d{1,10}$/),
+)
 
 const branchRecordArb = fc.record({
   id: branchScalarArb,
@@ -176,9 +192,49 @@ const rawBranchingArb = fc.oneof(
   fc.record({
     schemaVersion: fc.oneof(fc.constant(1), fc.constant(0), fc.constant(2), fc.string({ maxLength: 4 })),
     activeBranchId: branchScalarArb,
-    branches: fc.array(branchRecordArb, { maxLength: 200 }),
+    branches: fc.array(branchRecordArb, { maxLength: 220 }),
   }),
   fc.anything(),
+)
+
+// 满载 / 超载分支：ID 由下标确定性生成以保证唯一，时间戳取脏值；
+// 活动分支位置显式覆盖「不在列表中」与「位于上限之后」两种截断场景。
+const denseBranchCountArb = fc.oneof(fc.constant(200), fc.integer({ min: 201, max: 220 }))
+
+const denseBranchTraitArb = fc.record({
+  name: fc.oneof(fc.string({ maxLength: 40 }), fc.constant('')),
+  headMid: fc.oneof(fc.string({ maxLength: 40 }), fc.constant('')),
+  createdAt: branchTimeArb,
+  updatedAt: branchTimeArb,
+})
+
+const denseRawBranchingArb = denseBranchCountArb.chain((count) =>
+  fc
+    .tuple(
+      fc.array(denseBranchTraitArb, { minLength: count, maxLength: count }),
+      fc.oneof(
+        fc.constant('absent' as const),
+        fc.constant('last' as const),
+        fc.nat({ max: count - 1 }).map((pick) => ({ pick })),
+      ),
+    )
+    .map(([traits, placement]) => {
+      const branches = traits.map((trait, index) => ({
+        id: `dense-${index}`,
+        name: trait.name,
+        headMid: trait.headMid,
+        forkFromMid: '',
+        createdAt: trait.createdAt,
+        updatedAt: trait.updatedAt,
+      }))
+      const activeBranchId =
+        placement === 'absent'
+          ? 'active-absent'
+          : placement === 'last'
+            ? branches[count - 1].id
+            : branches[placement.pick].id
+      return { schemaVersion: 1, activeBranchId, branches }
+    }),
 )
 
 const branchStringArb = fc.oneof(
@@ -200,21 +256,39 @@ function assertNormalizeBranchScalarInvariants(input: string): void {
   expect(normalizeBranchName(branchName)).toBe(branchName)
 }
 
+function assertBranchingNormalizeInvariants(raw: unknown): void {
+  const branching = normalizeChatBranching(raw as any, 'fallback-head', 1000, 2000)
+  const branchIds = branching.branches.map((branch: any) => String(branch?.id || ''))
+
+  expect(branching.branches.length).toBeGreaterThanOrEqual(1)
+  expect(branching.branches.length).toBeLessThanOrEqual(200)
+  expect(new Set(branchIds).size).toBe(branchIds.length)
+  expect(branchIds).toContain(branching.activeBranchId)
+  for (const branch of branching.branches) {
+    expect(typeof branch.createdAt).toBe('number')
+    expect(Number.isFinite(branch.createdAt)).toBe(true)
+    expect(typeof branch.updatedAt).toBe('number')
+    expect(Number.isFinite(branch.updatedAt)).toBe(true)
+  }
+  expect(normalizeChatBranching(branching, 'fallback-head', 1000, 2000)).toEqual(branching)
+}
+
 describe('branching 属性不变量', () => {
   it('规范化幂等、字符封闭且分支结构自洽', () => {
     fc.assert(
       fc.property(rawBranchingArb, branchStringArb, branchStringArb, (raw, idInput, nameInput) => {
         assertNormalizeBranchScalarInvariants(idInput)
         assertNormalizeBranchScalarInvariants(nameInput)
+        assertBranchingNormalizeInvariants(raw)
+      }),
+      PROPERTY_OPTIONS,
+    )
+  })
 
-        const branching = normalizeChatBranching(raw as any, 'fallback-head', 1000, 2000)
-        const branchIds = branching.branches.map((branch: any) => String(branch?.id || ''))
-
-        expect(branching.branches.length).toBeGreaterThanOrEqual(1)
-        expect(branching.branches.length).toBeLessThanOrEqual(200)
-        expect(new Set(branchIds).size).toBe(branchIds.length)
-        expect(branchIds).toContain(branching.activeBranchId)
-        expect(normalizeChatBranching(branching, 'fallback-head', 1000, 2000)).toEqual(branching)
+  it('满载与超载分支截断保留活动分支且时间戳恒有限', () => {
+    fc.assert(
+      fc.property(denseRawBranchingArb, (raw) => {
+        assertBranchingNormalizeInvariants(raw)
       }),
       PROPERTY_OPTIONS,
     )
