@@ -1,8 +1,9 @@
 // 完整静默实机档：在租约临时目录内组装独立运行副本并静默拉起桌面程序。
 //
 // 绝不修改源 app_dir：可执行文件、同级侧车与 assets 全部复制到
-// <tempDir>/app 后再启动；launch.local.json 由 eucli-inst 渲染到临时目录，
-// 这里把它放进运行副本旁边，让实例名与隔离数据目录同时生效。
+// <tempDir>/app 后再启动。launch.local.json 由本脚本按注入的实例名与
+// 隔离数据目录直接序列化写出，避免 Windows 路径反斜杠被字面替换进
+// JSON 字符串后触发转义解析失败。
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,6 +25,14 @@ function requiredEnv(name) {
   const value = String(process.env[name] || '').trim()
   if (!value) fail(`缺少环境变量 ${name}`)
   return value
+}
+
+function requiredValue(primaryName, fallbackName) {
+  const primary = String(process.env[primaryName] || '').trim()
+  if (primary) return primary
+  const fallback = String(process.env[fallbackName] || '').trim()
+  if (fallback) return fallback
+  fail(`缺少环境变量 ${primaryName}（也未提供回落变量 ${fallbackName}）`)
 }
 
 function killTree(child) {
@@ -50,6 +59,14 @@ function shutdown(exitCode, reason = '') {
 process.on('SIGINT', () => shutdown(0))
 process.on('SIGTERM', () => shutdown(0))
 
+function writeLaunchConfig(runDir) {
+  const config = {
+    instance: requiredValue('STUDIO_SILENT_INSTANCE', 'EUCLI_INST_INSTANCE'),
+    dataDir: requiredValue('STUDIO_SILENT_DATA_DIR', 'EUCLI_INST_DATA_DIR'),
+  }
+  fs.writeFileSync(path.join(runDir, 'launch.local.json'), `${JSON.stringify(config, null, 2)}\n`, 'utf8')
+}
+
 function assembleRunDir(sourceDir, tempDir) {
   const runDir = path.join(tempDir, 'app')
   fs.rmSync(runDir, { recursive: true, force: true })
@@ -65,9 +82,7 @@ function assembleRunDir(sourceDir, tempDir) {
     }
   }
 
-  const launchConfig = path.join(tempDir, 'launch.local.json')
-  if (!fs.existsSync(launchConfig)) fail(`缺少渲染后的启动配置：${launchConfig}`)
-  fs.copyFileSync(launchConfig, path.join(runDir, 'launch.local.json'))
+  writeLaunchConfig(runDir)
   return runDir
 }
 
