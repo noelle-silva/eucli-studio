@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 )
@@ -26,7 +27,7 @@ func TestEnqueueResponseClosesConnectionWhenFull(t *testing.T) {
 	if err == nil {
 		t.Fatal("队列满时必须返回错误")
 	}
-	if err != errResponseQueueFull {
+	if !errors.Is(err, errResponseQueueFull) {
 		t.Fatalf("error = %v, want %v", err, errResponseQueueFull)
 	}
 

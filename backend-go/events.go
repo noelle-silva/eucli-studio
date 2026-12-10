@@ -103,6 +103,12 @@ type eventBridge struct {
 	hub     *eventHub
 }
 
+// eventBridgeAttempt 携带一次连接尝试的结果：通道的消费方按分支决定
+// 错误是否需要处理（主动取消导致的退出没有额外信息）。
+type eventBridgeAttempt struct {
+	err error
+}
+
 func newEventBridge(service *service, hub *eventHub) *eventBridge {
 	return &eventBridge{service: service, hub: hub}
 }
@@ -121,8 +127,8 @@ func (b *eventBridge) run(ctx context.Context) {
 			}
 		}
 		connectionCtx, cancel := context.WithCancel(ctx)
-		done := make(chan error, 1)
-		go func() { done <- b.connectOnce(connectionCtx) }()
+		done := make(chan eventBridgeAttempt, 1)
+		go func() { done <- eventBridgeAttempt{err: b.connectOnce(connectionCtx)} }()
 		select {
 		case <-ctx.Done():
 			cancel()
@@ -133,13 +139,13 @@ func (b *eventBridge) run(ctx context.Context) {
 			<-done
 			backoff = eventBridgeInitialBackoff
 			continue
-		case err := <-done:
+		case attempt := <-done:
 			cancel()
-			if err != nil && ctx.Err() == nil {
+			if attempt.err != nil && ctx.Err() == nil {
 				// 事件通道断开：断线期间的会话变更已经丢失，索引快照不能再被信任。
 				// 清空 scope 快照但保留 epoch，重连后的版本核对会重新读取业务端事实。
 				b.service.invalidateSessionIndexesAfterEventGap()
-				log.Printf("event bridge: %v", err)
+				log.Printf("event bridge: %v", attempt.err)
 			}
 		}
 		select {
@@ -157,6 +163,16 @@ func (b *eventBridge) run(ctx context.Context) {
 	}
 }
 
+// dialEventWebSocket 把握手响应当成一次性信封：升级成功后 gorilla 已把它替换为空体，
+// 但升级与失败两条路径都仍须显式关闭，避免握手失败时泄漏响应体。
+func dialEventWebSocket(ctx context.Context, target string, header http.Header) (*websocket.Conn, error) {
+	conn, resp, err := websocket.DefaultDialer.DialContext(ctx, target, header)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	return conn, err
+}
+
 func (b *eventBridge) connectOnce(ctx context.Context) error {
 	connection, err := b.service.currentBoxConnection()
 	if err != nil {
@@ -166,9 +182,10 @@ func (b *eventBridge) connectOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if target.Scheme == "http" {
+	switch target.Scheme {
+	case "http":
 		target.Scheme = "ws"
-	} else if target.Scheme == "https" {
+	case "https":
 		target.Scheme = "wss"
 	}
 	header := http.Header{}
@@ -176,11 +193,11 @@ func (b *eventBridge) connectOnce(ctx context.Context) error {
 		header.Set("Authorization", "Bearer "+connection.Credential)
 	}
 	b.service.release.applyHeaders(header)
-	conn, _, err := websocket.DefaultDialer.DialContext(ctx, target.String(), header)
+	conn, err := dialEventWebSocket(ctx, target.String(), header)
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	go func() {
 		<-ctx.Done()
 		_ = conn.Close()

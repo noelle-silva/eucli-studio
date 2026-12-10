@@ -388,7 +388,7 @@ func dialTestServer(t *testing.T, server *directServer) *websocket.Conn {
 	t.Cleanup(func() { _ = httpServer.Close() })
 	addr := listener.Addr().(*net.TCPAddr)
 	url := fmt.Sprintf("ws://127.0.0.1:%d?token=token", addr.Port)
-	client, _, err := websocket.DefaultDialer.DialContext(ctx, url, nil)
+	client, err := dialEventWebSocket(ctx, url, nil)
 	if err != nil {
 		t.Fatalf("dial error = %v", err)
 	}

@@ -113,12 +113,3 @@ func nextTraceID() string {
 	seq := atomic.AddUint64(&traceIDSequence, 1)
 	return "tx-" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatUint(seq, 36)
 }
-
-// resolveTraceID 决定这一次请求携带的 X-Eucli-Trace：
-// 请求自带 switchId 就用它（三跳同源），否则生成一个本跳专用 trace。
-func resolveTraceID(switchID string) string {
-	if id := strings.TrimSpace(switchID); id != "" {
-		return id
-	}
-	return nextTraceID()
-}

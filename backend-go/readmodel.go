@@ -154,14 +154,6 @@ func (c *entityCache) items() []map[string]any {
 	return snapshot.items
 }
 
-func (c *entityCache) revision() int64 {
-	snapshot := c.peek()
-	if snapshot == nil {
-		return 0
-	}
-	return snapshot.revision
-}
-
 // load 返回快照；快照缺席时才真正读业务端，并发调用按单飞合流。
 func (c *entityCache) load(ctx context.Context, key string, loader func(context.Context) ([]map[string]any, error)) (*entitySnapshot, error) {
 	if snapshot := c.peek(); snapshot != nil {

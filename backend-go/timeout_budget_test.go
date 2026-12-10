@@ -14,10 +14,10 @@ import (
 // 三层超时预算：内层必须短于外层，且 T_work 不参与这套预算。
 
 func TestTimeoutBudgetIsOrderedInnerToOuter(t *testing.T) {
-	if !(boxInteractionTimeout < studioInteractionTimeout && studioInteractionTimeout < frontendInteractionTimeout) {
+	if boxInteractionTimeout >= studioInteractionTimeout || studioInteractionTimeout >= frontendInteractionTimeout {
 		t.Fatalf("交互类预算倒挂：box=%v studio=%v frontend=%v", boxInteractionTimeout, studioInteractionTimeout, frontendInteractionTimeout)
 	}
-	if !(boxBackgroundTimeout < studioBackgroundTimeout && studioBackgroundTimeout < frontendBackgroundTimeout) {
+	if boxBackgroundTimeout >= studioBackgroundTimeout || studioBackgroundTimeout >= frontendBackgroundTimeout {
 		t.Fatalf("后台类预算倒挂：box=%v studio=%v frontend=%v", boxBackgroundTimeout, studioBackgroundTimeout, frontendBackgroundTimeout)
 	}
 	if boxInteractionTimeout > boxBackgroundTimeout {

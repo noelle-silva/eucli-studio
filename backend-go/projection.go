@@ -137,106 +137,134 @@ func (p *projectionService) set(ctx context.Context, key string, value any) erro
 
 func (p *projectionService) remove(ctx context.Context, key string) error {
 	if match := roleKeyPattern.FindStringSubmatch(key); match != nil {
-		roleID, err := p.roleIDByFolder(ctx, match[1])
-		if isNotFoundError(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/roles/%s", roleID)}); err != nil {
-			return err
-		}
-		p.model.catalog.roles.invalidate()
-		p.model.sessions.invalidate(roleScope(roleID))
-		_, err = p.config.updateProjection(func(projection *projectionConfig) {
-			delete(projection.RoleFolders, roleID)
-			delete(projection.ActiveChatByRole, roleID)
-		})
-		return err
+		return p.removeRole(ctx, match[1])
 	}
 	if match := groupKeyPattern.FindStringSubmatch(key); match != nil {
-		groupID, err := p.groupIDByFolder(ctx, match[1])
-		if isNotFoundError(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/groups/%s", groupID)}); err != nil {
-			return err
-		}
-		p.model.catalog.groups.invalidate()
-		p.model.sessions.invalidate(groupScope(groupID))
-		_, err = p.config.updateProjection(func(projection *projectionConfig) {
-			delete(projection.GroupFolders, groupID)
-			delete(projection.ActiveChatByGroup, groupID)
-		})
-		return err
+		return p.removeGroup(ctx, match[1])
 	}
 	if match := providerKeyPattern.FindStringSubmatch(key); match != nil {
-		providerID, err := p.providerIDByFolder(ctx, match[1])
-		if err != nil {
-			return err
-		}
-		if _, err := p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/providers/%s", providerID)}); err != nil {
-			return err
-		}
-		p.model.catalog.providers.invalidate()
-		_, err = p.config.updateProjection(func(projection *projectionConfig) {
-			delete(projection.ProviderFolders, providerID)
-		})
-		return err
+		return p.removeProvider(ctx, match[1])
 	}
 	if match := modelGroupKeyPattern.FindStringSubmatch(key); match != nil {
-		groupID, err := p.modelGroupIDByFolder(ctx, match[1])
-		if err != nil {
-			return err
-		}
-		groups, err := p.listModelGroups(ctx)
-		if err != nil {
-			return err
-		}
-		next := make([]map[string]any, 0, len(groups))
-		for _, group := range groups {
-			if stringField(group, "id") != groupID {
-				next = append(next, group)
-			}
-		}
-		if _, err := p.eb.request(ctx, ebRequest{Method: "PUT", Path: "/api/model-groups", Body: mustJSON(next)}); err != nil {
-			return err
-		}
-		p.model.catalog.modelGroups.invalidate()
-		_, err = p.config.updateProjection(func(projection *projectionConfig) {
-			delete(projection.ModelGroupFolders, groupID)
-		})
-		return err
+		return p.removeModelGroup(ctx, match[1])
 	}
 	if match := chatKeyPattern.FindStringSubmatch(key); match != nil {
-		roleID, err := p.roleIDByFolder(ctx, match[1])
-		if err != nil {
-			return err
-		}
-		_, err = p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/roles/%s/sessions/%s", roleID, match[2])})
-		if err == nil {
-			p.model.sessions.invalidate(roleScope(roleID))
-		}
-		return err
+		return p.removeRoleChat(ctx, match[1], match[2])
 	}
 	if match := groupChatIndexPattern.FindStringSubmatch(key); match != nil {
 		return p.saveGroupChatIndex(ctx, match[1], map[string]any{"activeChatId": ""})
 	}
 	if match := groupChatKeyPattern.FindStringSubmatch(key); match != nil {
-		groupID, err := p.groupIDByFolder(ctx, match[1])
-		if err != nil {
-			return err
-		}
-		_, err = p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/groups/%s/sessions/%s", groupID, match[2])})
-		if err == nil {
-			p.model.sessions.invalidate(groupScope(groupID))
-		}
+		return p.removeGroupChat(ctx, match[1], match[2])
+	}
+	return p.removeSpecialKey(ctx, key)
+}
+
+func (p *projectionService) removeRole(ctx context.Context, folder string) error {
+	roleID, err := p.roleIDByFolder(ctx, folder)
+	if isNotFoundError(err) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
+	if _, err := p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/roles/%s", roleID)}); err != nil {
+		return err
+	}
+	p.model.catalog.roles.invalidate()
+	p.model.sessions.invalidate(roleScope(roleID))
+	_, err = p.config.updateProjection(func(projection *projectionConfig) {
+		delete(projection.RoleFolders, roleID)
+		delete(projection.ActiveChatByRole, roleID)
+	})
+	return err
+}
+
+func (p *projectionService) removeGroup(ctx context.Context, folder string) error {
+	groupID, err := p.groupIDByFolder(ctx, folder)
+	if isNotFoundError(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/groups/%s", groupID)}); err != nil {
+		return err
+	}
+	p.model.catalog.groups.invalidate()
+	p.model.sessions.invalidate(groupScope(groupID))
+	_, err = p.config.updateProjection(func(projection *projectionConfig) {
+		delete(projection.GroupFolders, groupID)
+		delete(projection.ActiveChatByGroup, groupID)
+	})
+	return err
+}
+
+func (p *projectionService) removeProvider(ctx context.Context, folder string) error {
+	providerID, err := p.providerIDByFolder(ctx, folder)
+	if err != nil {
+		return err
+	}
+	if _, err := p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/providers/%s", providerID)}); err != nil {
+		return err
+	}
+	p.model.catalog.providers.invalidate()
+	_, err = p.config.updateProjection(func(projection *projectionConfig) {
+		delete(projection.ProviderFolders, providerID)
+	})
+	return err
+}
+
+func (p *projectionService) removeModelGroup(ctx context.Context, folder string) error {
+	groupID, err := p.modelGroupIDByFolder(ctx, folder)
+	if err != nil {
+		return err
+	}
+	groups, err := p.listModelGroups(ctx)
+	if err != nil {
+		return err
+	}
+	next := make([]map[string]any, 0, len(groups))
+	for _, group := range groups {
+		if stringField(group, "id") != groupID {
+			next = append(next, group)
+		}
+	}
+	if _, err := p.eb.request(ctx, ebRequest{Method: "PUT", Path: "/api/model-groups", Body: mustJSON(next)}); err != nil {
+		return err
+	}
+	p.model.catalog.modelGroups.invalidate()
+	_, err = p.config.updateProjection(func(projection *projectionConfig) {
+		delete(projection.ModelGroupFolders, groupID)
+	})
+	return err
+}
+
+func (p *projectionService) removeRoleChat(ctx context.Context, folder string, chatID string) error {
+	roleID, err := p.roleIDByFolder(ctx, folder)
+	if err != nil {
+		return err
+	}
+	_, err = p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/roles/%s/sessions/%s", roleID, chatID)})
+	if err == nil {
+		p.model.sessions.invalidate(roleScope(roleID))
+	}
+	return err
+}
+
+func (p *projectionService) removeGroupChat(ctx context.Context, folder string, chatID string) error {
+	groupID, err := p.groupIDByFolder(ctx, folder)
+	if err != nil {
+		return err
+	}
+	_, err = p.eb.request(ctx, ebRequest{Method: "DELETE", Path: fmt.Sprintf("/api/groups/%s/sessions/%s", groupID, chatID)})
+	if err == nil {
+		p.model.sessions.invalidate(groupScope(groupID))
+	}
+	return err
+}
+
+func (p *projectionService) removeSpecialKey(ctx context.Context, key string) error {
 	if key == sessionFavoritesKey {
 		return p.saveFavorites(ctx, map[string]any{"folders": []any{}, "chatRefsByFolderId": map[string]any{}})
 	}

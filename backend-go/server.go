@@ -87,7 +87,7 @@ type connectionDispatcher struct {
 }
 
 func (s *directServer) handleConnection(conn *directConnection) {
-	defer conn.close()
+	defer func() { _ = conn.close() }()
 	s.hub.add(conn)
 	defer s.hub.remove(conn)
 	conn.startWriter()
