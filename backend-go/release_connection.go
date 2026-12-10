@@ -53,16 +53,12 @@ func (s *service) bootstrapConnected(ctx context.Context, info runtimeBootstrap)
 	}
 	raw, err := s.eb.request(ctx, ebRequest{Method: "GET", Path: "/api/release", Timeout: 8000})
 	if err != nil {
-		info.EucliBoxIssue = err.Error()
-		s.setConnectionState(info)
-		return info, nil
+		return s.bootstrapUnavailable(info, err)
 	}
 	info.EucliBoxReachable = true
 	boxRelease, err := decodeBoxRelease(raw)
 	if err != nil {
-		info.EucliBoxIssue = err.Error()
-		s.setConnectionState(info)
-		return info, nil
+		return s.bootstrapUnavailable(info, err)
 	}
 	info.EucliBoxVersion = boxRelease.Version
 	info.EucliBoxCompatibility = boxRelease.ClientCompatibility
@@ -83,6 +79,15 @@ func (s *service) bootstrapConnected(ctx context.Context, info runtimeBootstrap)
 	// 先探测再落状态，前端第一次 healthCheck 就能拿到正确的灰度集合。
 	// 旧版 box 不返回 features → 集合为空 → 所有依赖 box 的能力保持关闭。
 	s.probeBoxCapabilities(ctx, connectionIdentity(&info), raw)
+	s.setConnectionState(info)
+	return info, nil
+}
+
+// bootstrapUnavailable 把连接失败降级为可展示的连接状态：
+// box 不可达、发布资料不可解析都不是请求失败，UI 需要拿到 issue 而不是错误。
+// 这是刻意降级：错误内容完整写入 info.EucliBoxIssue，不会被丢弃。
+func (s *service) bootstrapUnavailable(info runtimeBootstrap, err error) (runtimeBootstrap, error) {
+	info.EucliBoxIssue = err.Error()
 	s.setConnectionState(info)
 	return info, nil
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 )
 
@@ -79,10 +80,12 @@ func errorResponseFor(id string, err error) responseFrame {
 	message := "请求失败"
 	if err != nil {
 		message = err.Error()
-		if coded, ok := err.(codedError); ok {
+		var coded codedError
+		if errors.As(err, &coded) {
 			code = coded.Code()
 		}
-		if detailed, ok := err.(detailedError); ok {
+		var detailed detailedError
+		if errors.As(err, &detailed) {
 			payload := errorPayloadFor(code, message, detailed.Details())
 			applyRetryHint(payload, err)
 			return responseFrame{ID: id, Type: "response", OK: false, Error: payload}
@@ -99,8 +102,8 @@ func applyRetryHint(payload *responseError, err error) {
 	if payload == nil || err == nil {
 		return
 	}
-	hinted, ok := err.(retryableError)
-	if !ok {
+	var hinted retryableError
+	if !errors.As(err, &hinted) {
 		return
 	}
 	retryable, retryAfterMs := hinted.RetryHint()

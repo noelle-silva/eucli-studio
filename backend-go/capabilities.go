@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"sync"
 )
@@ -166,16 +165,4 @@ func (s *service) healthCheckFeatures() []string {
 func (s *service) connectionIdentityKey() string {
 	state := s.connectionSnapshot()
 	return connectionIdentity(state)
-}
-
-// decodeReleaseFeatures 只在需要单独取 features 时使用（bootstrap 已拿到 raw）。
-func decodeReleaseFeatures(payload json.RawMessage) []string {
-	if len(payload) == 0 {
-		return nil
-	}
-	var decoded map[string]any
-	if err := json.Unmarshal(payload, &decoded); err != nil {
-		return nil
-	}
-	return boxFeaturesFromRelease(decoded)
 }

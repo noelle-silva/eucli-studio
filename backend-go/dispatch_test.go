@@ -109,7 +109,10 @@ func TestClassifyRequestDefaultsUnknownMethodsToRemote(t *testing.T) {
 
 func TestLaneGateRejectsInsteadOfBlocking(t *testing.T) {
 	gate := newLaneGate(2, time.Second)
-	if !gate.tryAcquire() || !gate.tryAcquire() {
+	if !gate.tryAcquire() {
+		t.Fatal("前两个名额必须拿到")
+	}
+	if !gate.tryAcquire() {
 		t.Fatal("前两个名额必须拿到")
 	}
 	if gate.tryAcquire() {

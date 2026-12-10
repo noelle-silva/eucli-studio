@@ -154,7 +154,7 @@ func (c *ebClient) upload(ctx context.Context, path string, filePath string) (an
 	if err != nil {
 		return nil, newError("BAD_REQUEST", "无法读取安装包文件："+err.Error())
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	target, err := url.Parse(strings.TrimRight(connection.BaseURL, "/") + path)
 	if err != nil {
 		return nil, err
@@ -209,7 +209,7 @@ func (c *ebClient) doRaw(httpReq *http.Request) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	payload, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
@@ -248,7 +248,7 @@ func ebResponseError(resp *http.Response, payload []byte) error {
 		message = errorMessageFromPayload(decoded)
 	} else {
 		details["body"] = truncateText(payload, ebErrorBodyLimit)
-		message = strings.TrimSpace(string(details["body"].(string)))
+		message = strings.TrimSpace(details["body"].(string))
 	}
 	if message == "" {
 		message = resp.Status

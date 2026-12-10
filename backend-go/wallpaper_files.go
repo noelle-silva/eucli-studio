@@ -80,18 +80,6 @@ func parseImageDataURL(dataUrl string) (string, string, error) {
 	return strings.ToLower(mime), payload, nil
 }
 
-func wallpaperExtByMime(mime string) string {
-	for ext, candidate := range wallpaperMimeByExt {
-		if candidate == mime {
-			if ext == "jpeg" {
-				return "jpg"
-			}
-			return ext
-		}
-	}
-	return ""
-}
-
 func wallpaperFilePath(dataDir string, asset wallpaperAsset) string {
 	return filepath.Join(dataDir, wallpaperDirName, asset.name)
 }

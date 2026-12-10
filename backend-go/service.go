@@ -215,15 +215,6 @@ func (s *service) setShutdown(fn func()) {
 	s.shutdownMu.Unlock()
 }
 
-func (s *service) requestShutdown() {
-	s.shutdownMu.RLock()
-	shutdown := s.shutdown
-	s.shutdownMu.RUnlock()
-	if shutdown != nil {
-		go shutdown()
-	}
-}
-
 // listReleaseCandidates 直通读取业务端当前安装来源下某分类的候选事实；客户端不保存任何结果。
 func (s *service) listReleaseCandidates(ctx context.Context, kind string) (ebcontract.ArtifactCandidateList, error) {
 	kind = strings.TrimSpace(kind)
@@ -596,12 +587,12 @@ func isRunCancelPath(path string) bool {
 // isInvalidRuntimeStateError 只识别业务端的「运行已不在可取消状态」这一个错误码：
 // 这是定点语义收敛，不是把任意失败当成功。
 func isInvalidRuntimeStateError(err error) bool {
-	coded, ok := err.(codedError)
-	if ok && coded.Code() == "runtimeStateInvalid" {
+	var coded codedError
+	if errors.As(err, &coded) && coded.Code() == "runtimeStateInvalid" {
 		return true
 	}
-	detailed, ok := err.(detailedError)
-	if !ok {
+	var detailed detailedError
+	if !errors.As(err, &detailed) {
 		return false
 	}
 	details, ok := detailed.Details().(map[string]any)

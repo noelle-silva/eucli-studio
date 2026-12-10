@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -76,8 +77,8 @@ func TestEBResponseErrorCarriesOnlyOneBodyForm(t *testing.T) {
 
 	// JSON 错误：只带 json，不再重复带 body。
 	err := ebResponseError(resp, []byte(`{"error":{"message":"box 崩了"}}`))
-	detailed, ok := err.(detailedError)
-	if !ok {
+	var detailed detailedError
+	if !errors.As(err, &detailed) {
 		t.Fatalf("error = %T", err)
 	}
 	details := objectMap(detailed.Details())
@@ -93,7 +94,10 @@ func TestEBResponseErrorCarriesOnlyOneBodyForm(t *testing.T) {
 
 	// 非 JSON 错误：只带截断后的 body。
 	err = ebResponseError(resp, []byte(strings.Repeat("x", ebErrorBodyLimit*2)))
-	details = objectMap(err.(detailedError).Details())
+	if !errors.As(err, &detailed) {
+		t.Fatalf("error = %T", err)
+	}
+	details = objectMap(detailed.Details())
 	if _, exists := details["json"]; exists {
 		t.Fatalf("非 JSON 错误不应带 json：%#v", details)
 	}
@@ -215,7 +219,7 @@ func newWebSocketPair(t *testing.T) (*websocket.Conn, *websocket.Conn) {
 		serverConn = conn
 		close(ready)
 	}))
-	client, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	client, err := dialEventWebSocket(context.Background(), "ws"+strings.TrimPrefix(server.URL, "http"), nil)
 	if err != nil {
 		server.Close()
 		t.Fatalf("dial error = %v", err)
