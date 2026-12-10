@@ -1,5 +1,5 @@
 {
-  "$comment": "eucli-studio 动作清单（eucli-run.json）；打包直接调用应用自带的打包命令。",
+  "$comment": "eucli-studio 动作清单（eucli-run.json）：底层原子可单独直调，上层薄封装只按动作名引用编排；打包直接调用应用自带的打包命令。",
   "actions": {
     "package": {
       "command": "pnpm run --silent build:app:package",
@@ -11,6 +11,23 @@
     },
     "test": "pnpm run test",
     "version-check": "node scripts/bump-app-version.mjs --check",
-    "version-dry": "node scripts/bump-app-version.mjs --dry-run"
+    "version-dry": "node scripts/bump-app-version.mjs --dry-run",
+    "atom-static-lint": "node .dev-tools/general-verification-tools/verify-static-lint/run.mjs",
+    "atom-version-check": "node scripts/bump-app-version.mjs --check",
+    "atom-test-unit": "pnpm run test:unit",
+    "atom-test-build": "pnpm run test:build",
+    "atom-test-go": "go -C backend-go test -count=1 ./...",
+    "atom-test-rust": "node .dev-tools/general-verification-tools/verify-static-lint/run.mjs --rust-test",
+    "atom-test-property": "pnpm run test:property",
+    "atom-ui-light": "node .dev-tools/general-verification-tools/verify-ui-light/run.mjs",
+    "atom-ui-property": "node .dev-tools/general-verification-tools/verify-ui-property/run.mjs",
+    "atom-desktop-silent": "node .dev-tools/general-verification-tools/verify-desktop-silent/run.mjs",
+    "atom-bench-render": "node bench/run-bench.mjs",
+    "atom-test-perf": "pnpm run test:perf",
+    "verify-static": "pwsh -NoProfile -NonInteractive -Command \"$m = Get-Content -Raw eucli-run.json | ConvertFrom-Json; foreach ($n in @('atom-static-lint','atom-version-check')) { $s = $m.actions.$n; if (-not $s) { Write-Error ('unknown action: ' + $n); exit 1 }; $c = if ($s -is [string]) { $s } else { $s.command }; $p = [System.Diagnostics.ProcessStartInfo]::new('cmd.exe'); $p.Arguments = '/d /c ' + $c; $p.UseShellExecute = $false; $r = [System.Diagnostics.Process]::Start($p); $r.WaitForExit(); if ($r.ExitCode -ne 0) { exit $r.ExitCode } }\"",
+    "verify-unit": "pwsh -NoProfile -NonInteractive -Command \"$m = Get-Content -Raw eucli-run.json | ConvertFrom-Json; foreach ($n in @('atom-test-build','atom-test-unit','atom-test-go','atom-test-rust','atom-test-property')) { $s = $m.actions.$n; if (-not $s) { Write-Error ('unknown action: ' + $n); exit 1 }; $c = if ($s -is [string]) { $s } else { $s.command }; $p = [System.Diagnostics.ProcessStartInfo]::new('cmd.exe'); $p.Arguments = '/d /c ' + $c; $p.UseShellExecute = $false; $r = [System.Diagnostics.Process]::Start($p); $r.WaitForExit(); if ($r.ExitCode -ne 0) { exit $r.ExitCode } }\"",
+    "verify-ui-fast": "pwsh -NoProfile -NonInteractive -Command \"$m = Get-Content -Raw eucli-run.json | ConvertFrom-Json; foreach ($n in @('atom-ui-light','atom-ui-property')) { $s = $m.actions.$n; if (-not $s) { Write-Error ('unknown action: ' + $n); exit 1 }; $c = if ($s -is [string]) { $s } else { $s.command }; $p = [System.Diagnostics.ProcessStartInfo]::new('cmd.exe'); $p.Arguments = '/d /c ' + $c; $p.UseShellExecute = $false; $r = [System.Diagnostics.Process]::Start($p); $r.WaitForExit(); if ($r.ExitCode -ne 0) { exit $r.ExitCode } }\"",
+    "verify-fast": "pwsh -NoProfile -NonInteractive -Command \"$m = Get-Content -Raw eucli-run.json | ConvertFrom-Json; foreach ($n in @('verify-static','atom-test-property','atom-ui-light')) { $s = $m.actions.$n; if (-not $s) { Write-Error ('unknown action: ' + $n); exit 1 }; $c = if ($s -is [string]) { $s } else { $s.command }; $p = [System.Diagnostics.ProcessStartInfo]::new('cmd.exe'); $p.Arguments = '/d /c ' + $c; $p.UseShellExecute = $false; $r = [System.Diagnostics.Process]::Start($p); $r.WaitForExit(); if ($r.ExitCode -ne 0) { exit $r.ExitCode } }\"",
+    "verify-all": "pwsh -NoProfile -NonInteractive -Command \"$m = Get-Content -Raw eucli-run.json | ConvertFrom-Json; foreach ($n in @('verify-static','verify-unit','verify-ui-fast','atom-desktop-silent')) { $s = $m.actions.$n; if (-not $s) { Write-Error ('unknown action: ' + $n); exit 1 }; $c = if ($s -is [string]) { $s } else { $s.command }; $p = [System.Diagnostics.ProcessStartInfo]::new('cmd.exe'); $p.Arguments = '/d /c ' + $c; $p.UseShellExecute = $false; $r = [System.Diagnostics.Process]::Start($p); $r.WaitForExit(); if ($r.ExitCode -ne 0) { exit $r.ExitCode } }\""
   }
 }
