@@ -1,6 +1,37 @@
 import { now, uid } from '../core/utils'
 import { CHAT_BRANCHING_SCHEMA_VERSION, CHAT_DEFAULT_BRANCH_ID, CHAT_DEFAULT_BRANCH_NAME } from './constants'
 
+const MAX_CHAT_BRANCHES = 200
+
+// 上限截断的唯一实现：任何规模输入都必须保留 requiredId 对应的分支，
+// 否则活动分支会被裁掉，破坏「activeBranchId 必存在于 branches」与二次归一化幂等。
+function capBranchesPreserving(branches: any[], requiredId: string, maxCount = MAX_CHAT_BRANCHES): any[] {
+  if (branches.length <= maxCount) return branches
+  const capped = branches.slice(0, maxCount)
+  const idOf = (item: any) => String(item?.id || '')
+  if (capped.some((item: any) => idOf(item) === requiredId)) return capped
+  const required = branches.find((item: any) => idOf(item) === requiredId)
+  if (required) capped[maxCount - 1] = required
+  return capped
+}
+
+// 时间戳解析的唯一实现：只接受有限非零数字与可解析的非空数字字符串，
+// 对象、数组、布尔值、null、undefined、symbol 一律安全回落，绝不产出 NaN / ±Infinity。
+function parseFiniteNonZeroTimestamp(value: unknown): number | null {
+  if (typeof value !== 'number' && typeof value !== 'string') return null
+  if (typeof value === 'string' && value.trim() === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed !== 0 ? parsed : null
+}
+
+function resolveBranchTimestamp(...candidates: unknown[]): number {
+  for (const candidate of candidates) {
+    const parsed = parseFiniteNonZeroTimestamp(candidate)
+    if (parsed !== null) return parsed
+  }
+  return now()
+}
+
 export function normalizeBranchId(input: any) {
   let s = String(input || '').trim()
   if (!s) return CHAT_DEFAULT_BRANCH_ID
@@ -18,8 +49,8 @@ export function normalizeBranchName(input: any) {
 
 export function createDefaultChatBranching(headMid: string, createdAt: number, updatedAt: number) {
   const hid = String(headMid || '').trim()
-  const ca = Number(createdAt || now())
-  const ua = Number(updatedAt || ca || now())
+  const ca = resolveBranchTimestamp(createdAt)
+  const ua = resolveBranchTimestamp(updatedAt, ca)
   return {
     schemaVersion: CHAT_BRANCHING_SCHEMA_VERSION,
     activeBranchId: CHAT_DEFAULT_BRANCH_ID,
@@ -37,14 +68,19 @@ export function normalizeChatBranching(raw: any, fallbackHeadMid: string, create
   const branches0 = Array.isArray((r as any).branches) ? (r as any).branches : []
   const branches = branches0
     .filter((b: any) => b && typeof b === 'object')
-    .map((b: any) => ({
-      id: normalizeBranchId(b.id),
-      name: normalizeBranchName(b.name),
-      headMid: String(b.headMid || '').trim(),
-      createdAt: Number(b.createdAt || createdAt || now()),
-      updatedAt: Number(b.updatedAt || updatedAt || b.createdAt || now()),
-      forkFromMid: String(b.forkFromMid || '').trim(),
-    }))
+    .map((b: any) => {
+      // updatedAt 的回落链必须使用已归一化的 branchCreatedAt，
+      // 否则原始 b.createdAt 为非有限值时会把 NaN / Infinity 带进回落链。
+      const branchCreatedAt = resolveBranchTimestamp(b.createdAt, createdAt)
+      return {
+        id: normalizeBranchId(b.id),
+        name: normalizeBranchName(b.name),
+        headMid: String(b.headMid || '').trim(),
+        createdAt: branchCreatedAt,
+        updatedAt: resolveBranchTimestamp(b.updatedAt, updatedAt, branchCreatedAt),
+        forkFromMid: String(b.forkFromMid || '').trim(),
+      }
+    })
 
   const byId = new Map<string, any>()
   for (const b of branches) {
@@ -53,17 +89,22 @@ export function normalizeChatBranching(raw: any, fallbackHeadMid: string, create
   }
 
   if (!byId.has(activeBranchId)) {
+    const fallbackCreatedAt = resolveBranchTimestamp(createdAt)
     byId.set(activeBranchId, {
       id: activeBranchId,
       name: activeBranchId === CHAT_DEFAULT_BRANCH_ID ? CHAT_DEFAULT_BRANCH_NAME : '分支',
       headMid: String(fallbackHeadMid || '').trim(),
-      createdAt: Number(createdAt || now()),
-      updatedAt: Number(updatedAt || createdAt || now()),
+      createdAt: fallbackCreatedAt,
+      updatedAt: resolveBranchTimestamp(updatedAt, fallbackCreatedAt),
       forkFromMid: '',
     })
   }
 
-  return { schemaVersion: CHAT_BRANCHING_SCHEMA_VERSION, activeBranchId, branches: Array.from(byId.values()).slice(0, 200) }
+  return {
+    schemaVersion: CHAT_BRANCHING_SCHEMA_VERSION,
+    activeBranchId,
+    branches: capBranchesPreserving(Array.from(byId.values()), activeBranchId),
+  }
 }
 
 type ChatBranchHeadWrite = {
@@ -85,7 +126,7 @@ function ensureBranchInBranching(branching: any, branchId: string) {
     const t = now()
     branch = { id: bid, name: bid === CHAT_DEFAULT_BRANCH_ID ? CHAT_DEFAULT_BRANCH_NAME : '分支', headMid: '', createdAt: t, updatedAt: t, forkFromMid: '' }
     branches.push(branch)
-    ;(branching as any).branches = branches.slice(0, 200)
+    ;(branching as any).branches = capBranchesPreserving(branches, bid)
   }
   return branch
 }
@@ -108,7 +149,9 @@ function writeChatBranchingState(chat: any, write: ChatBranchingWrite) {
     const branch = ensureBranchInBranching(branching, head.branchId)
     if (!branch) continue
     ;(branch as any).headMid = String(head.headMid || '').trim()
-    if (head.updatedAt !== undefined) (branch as any).updatedAt = Number(head.updatedAt)
+    if (head.updatedAt !== undefined) {
+      ;(branch as any).updatedAt = resolveBranchTimestamp(head.updatedAt, (branch as any).updatedAt)
+    }
   }
 
   return true

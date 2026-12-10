@@ -5,6 +5,7 @@ import {
   activateChatBranch,
   isLeafMessage,
   newestLeafDescendantMid,
+  normalizeChatBranching,
   preserveLocalBranchSelection,
   resolveBranchHeadFact,
   resolveRunFocusMid,
@@ -178,6 +179,80 @@ describe('branching 分支头唯一写入口', () => {
     const merged = preserveLocalBranchSelection(next, current)
     expect(merged.branching.activeBranchId).toBe('b1')
     expect(activeBranchHeadMid(merged)).toBe('a1b')
+  })
+})
+
+function branchesOfCount(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `b-${index}`,
+    name: `分支${index}`,
+    headMid: `m-${index}`,
+    createdAt: 1000 + index,
+    updatedAt: 2000 + index,
+    forkFromMid: '',
+  }))
+}
+
+describe('branching 归一化上限与时间戳不变量', () => {
+  it('满载 200 条且活动分支缺失时补入且不超上限', () => {
+    const raw = { schemaVersion: 1, activeBranchId: 'missing-active', branches: branchesOfCount(200) }
+    const once = normalizeChatBranching(raw, 'fallback-head', 5000, 6000)
+    const ids = once.branches.map((branch: any) => branch.id)
+    expect(once.branches.length).toBe(200)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids).toContain('missing-active')
+    expect(ids).toContain(once.activeBranchId)
+    expect(normalizeChatBranching(once, 'fallback-head', 5000, 6000)).toEqual(once)
+  })
+
+  it('超载 220 条且活动分支位于上限之后时保留该分支内容', () => {
+    const raw = { schemaVersion: 1, activeBranchId: 'b-214', branches: branchesOfCount(220) }
+    const once = normalizeChatBranching(raw, 'fallback-head', 5000, 6000)
+    expect(once.branches.length).toBe(200)
+    const active = once.branches.find((branch: any) => branch.id === 'b-214')
+    expect(active).toBeDefined()
+    expect(active?.headMid).toBe('m-214')
+    expect(active?.name).toBe('分支214')
+    expect(normalizeChatBranching(once, 'fallback-head', 5000, 6000)).toEqual(once)
+  })
+
+  it('已有 200 条分支时切换活动分支仍保留新分支且不超上限', () => {
+    const chat: any = {
+      updatedAt: 6000,
+      messages: [],
+      branching: { schemaVersion: 1, activeBranchId: 'b-0', branches: branchesOfCount(200) },
+    }
+    setChatActiveBranchId(chat, 'new-active')
+    expect(chat.branching.activeBranchId).toBe('new-active')
+    expect(chat.branching.branches.length).toBe(200)
+    expect(chat.branching.branches.some((branch: any) => branch.id === 'new-active')).toBe(true)
+  })
+
+  it('非有限时间戳归一化为有限数字且二次归一化深等，数字字符串仍可解析', () => {
+    const invalidTimes: unknown[] = ['abc', Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, true, {}, [], '']
+    for (const invalid of invalidTimes) {
+      const raw = {
+        schemaVersion: 1,
+        activeBranchId: 'main',
+        branches: [{ id: 'main', name: '主分支', headMid: 'm1', createdAt: invalid, updatedAt: invalid, forkFromMid: '' }],
+      }
+      const once = normalizeChatBranching(raw, 'fallback-head', 1234, 5678)
+      const branch = once.branches[0]
+      expect(typeof branch.createdAt).toBe('number')
+      expect(Number.isFinite(branch.createdAt)).toBe(true)
+      expect(typeof branch.updatedAt).toBe('number')
+      expect(Number.isFinite(branch.updatedAt)).toBe(true)
+      expect(normalizeChatBranching(once, 'fallback-head', 1234, 5678)).toEqual(once)
+    }
+
+    const numeric = {
+      schemaVersion: 1,
+      activeBranchId: 'main',
+      branches: [{ id: 'main', name: '主分支', headMid: 'm1', createdAt: '12345', updatedAt: '23456', forkFromMid: '' }],
+    }
+    const parsed = normalizeChatBranching(numeric, 'fallback-head', 1234, 5678)
+    expect(parsed.branches[0].createdAt).toBe(12345)
+    expect(parsed.branches[0].updatedAt).toBe(23456)
   })
 })
 
