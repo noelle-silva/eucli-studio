@@ -7,7 +7,7 @@ import type { WindowControlActions } from '../ui/components/StandaloneWindowCont
 import type { AiChatController } from '../controller/types'
 import type { AiChatToastKind, AiChatToastOptions } from '../gateway/capabilities'
 import { EUCLI_STUDIO_CHAT_ROOT_ID } from '../runtime/eucliStudioGlobals'
-import { createAiChatAppRuntime, type AiChatAppRuntime, type EucliBoxConfig, type EucliBoxConfigInput } from './aiChatAppHost'
+import { createAiChatAppRuntime, isTauriRuntime, readStudioDevEndpoint, type AiChatAppRuntime, type EucliBoxConfig, type EucliBoxConfigInput, type StudioDevEndpoint } from './aiChatAppHost'
 import { EucliBoxConnectionOverlay } from './EucliBoxConnectionOverlay'
 import { useReleaseStore } from './useReleaseStore'
 import type { StudioBootstrap } from '../domain/release'
@@ -18,6 +18,24 @@ type DataDirStatus = {
   configuredDataDir?: string | null
   writable: boolean
   error?: string | null
+}
+
+function devDataDirStatus(endpoint: StudioDevEndpoint): DataDirStatus {
+  return {
+    dataDir: endpoint.dataDir,
+    defaultDataDir: endpoint.dataDir,
+    writable: true,
+    error: null,
+  }
+}
+
+function failedDataDirStatus(error: unknown): DataDirStatus {
+  return {
+    dataDir: '',
+    defaultDataDir: '',
+    writable: false,
+    error: String((error as any)?.message || error || '读取数据目录状态失败'),
+  }
 }
 
 type BootStatus = 'booting' | 'ready' | 'error'
@@ -79,12 +97,9 @@ export function App() {
   const release = useReleaseStore(() => runtimeRef.current, showToast)
 
   const refreshDataDirStatus = React.useCallback(async (isCancelled: () => boolean = () => false) => {
-    const status = await invoke<DataDirStatus>('data_dir_status').catch(error => ({
-      dataDir: '',
-      defaultDataDir: '',
-      writable: false,
-      error: String((error as any)?.message || error || '读取数据目录状态失败'),
-    }))
+    const status = import.meta.env.DEV && !isTauriRuntime()
+      ? await readStudioDevEndpoint().then(devDataDirStatus).catch(failedDataDirStatus)
+      : await invoke<DataDirStatus>('data_dir_status').catch(failedDataDirStatus)
     if (!isCancelled()) setDataDirStatus(status)
     return status
   }, [])
@@ -177,20 +192,22 @@ export function App() {
 
     async function boot() {
       try {
-        const info = await invoke<FwLaunchInfo>('fw_launch_info').catch(() => null)
-        if (disposed) return
-        if (!disposed && info) setLaunchInfo(normalizeLaunchInfo(info))
-        const command = await invoke<string | null>('fw_initial_command').catch(() => null)
-        if (disposed) return
-        if (!disposed) handleCommand(command)
-        const removeCommandListener = await listen<{ command?: string }>('fw-app-command', event => handleCommand(event.payload?.command))
-        if (disposed) {
-          removeCommandListener()
-          return
+        if (isTauriRuntime()) {
+          const info = await invoke<FwLaunchInfo>('fw_launch_info').catch(() => null)
+          if (disposed) return
+          if (!disposed && info) setLaunchInfo(normalizeLaunchInfo(info))
+          const command = await invoke<string | null>('fw_initial_command').catch(() => null)
+          if (disposed) return
+          if (!disposed) handleCommand(command)
+          const removeCommandListener = await listen<{ command?: string }>('fw-app-command', event => handleCommand(event.payload?.command))
+          if (disposed) {
+            removeCommandListener()
+            return
+          }
+          unlisten = removeCommandListener
+          await invoke('app_ready').catch(() => {})
+          if (disposed) return
         }
-        unlisten = removeCommandListener
-        await invoke('app_ready').catch(() => {})
-        if (disposed) return
         await refreshDataDirStatus(() => disposed)
         if (disposed) return
         if (!disposed) setBootStatus('booting')
@@ -200,7 +217,7 @@ export function App() {
         setBootStatus('error')
         setBootError(String(error?.message || error || 'eucli-studio 启动失败'))
         await refreshDataDirStatus(() => disposed)
-        await invoke('app_ready').catch(() => {})
+        if (isTauriRuntime()) await invoke('app_ready').catch(() => {})
       }
     }
 

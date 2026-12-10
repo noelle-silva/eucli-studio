@@ -43,6 +43,32 @@ function pureDecodeNamedCharacterReference(): Plugin {
   }
 }
 
+// 轻量快检档的只读桥接端点：仅在开发服务器注册，`vite build` 不会执行。
+// 环境变量由 scripts/dev-web-harness.mjs 注入；缺失时保持普通开发服务器行为。
+function studioDevEndpoint(): Plugin {
+  return {
+    name: 'fw:studio-dev-endpoint',
+    configureServer(server) {
+      const url = String(process.env.STUDIO_DEV_BACKEND_URL || '').trim()
+      const token = String(process.env.STUDIO_DEV_BACKEND_TOKEN || '').trim()
+      const dataDir = String(process.env.STUDIO_DEV_DATA_DIR || '').trim()
+      if (!url || !token) return
+
+      server.middlewares.use((req, res, next) => {
+        const pathname = String(req.url || '').split('?')[0]
+        if (pathname !== '/__studio_dev_endpoint' || req.method !== 'GET') {
+          next()
+          return
+        }
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.setHeader('Cache-Control', 'no-store')
+        res.end(JSON.stringify({ url, token, dataDir }))
+      })
+    },
+  }
+}
+
 // 依赖预打包走 esbuild，不经过上面的 Vite resolve 插件，因此需要同一条覆盖规则。
 // 用 Node 默认条件解析（该包 default 条件就是纯 JS 入口），再交给 esbuild 打包。
 function pureDecodeNamedCharacterReferenceEsbuild(): DepOptimizePlugin {
@@ -59,7 +85,7 @@ function pureDecodeNamedCharacterReferenceEsbuild(): DepOptimizePlugin {
 
 export default defineConfig({
   clearScreen: false,
-  plugins: [react(), pureDecodeNamedCharacterReference()],
+  plugins: [react(), pureDecodeNamedCharacterReference(), studioDevEndpoint()],
   worker: {
     // Worker 内使用 ESM，支持顶层 import 与代码分割。
     format: 'es',
