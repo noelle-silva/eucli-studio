@@ -276,4 +276,74 @@ describe('useStickFollow', () => {
     })
     expect(api.current?.following).toBe(true)
   })
+
+  it('schedulePin 不在提交期同步读取 el.scrollTop，pinToBottom 写后不再二次回读', () => {
+    const view = mount()
+    let readCount = 0
+    let writeCount = 0
+    let top = 300
+    const maxScroll = 300
+    Object.defineProperty(view.el, 'scrollTop', {
+      configurable: true,
+      get: () => {
+        readCount += 1
+        return top
+      },
+      set: (value: number) => {
+        writeCount += 1
+        top = Math.min(Math.max(0, value), maxScroll)
+      },
+    })
+
+    // 先以一次真实 scroll 事件建立基准几何。
+    act(() => {
+      view.el.dispatchEvent(new Event('scroll'))
+    })
+
+    readCount = 0
+    writeCount = 0
+    act(() => {
+      api.current?.schedulePin()
+    })
+    // 排队阶段不得触碰 DOM scrollTop（防止 useLayoutEffect 提交期强制排版）。
+    expect(readCount).toBe(0)
+    expect(writeCount).toBe(0)
+
+    act(() => flushFrames())
+    // 下一帧执行：只读一次用于防吞滚轮，写一次贴底，写后再无回读。
+    expect(writeCount).toBe(1)
+    expect(readCount).toBe(1)
+  })
+
+  it('trackFollowingState=false 时用户滚动不触发宿主组件重渲染', () => {
+    let renders = 0
+    const localBox: React.MutableRefObject<ScrollBox | null> = { current: null }
+    const localApi: React.MutableRefObject<StickFollow | null> = { current: null }
+    function RefOnlyHarness() {
+      renders += 1
+      const scrollRef = React.useRef<HTMLDivElement | null>(null)
+      const stick = useStickFollow({ scrollRef, enabled: true, viewportKey: 'p', trackFollowingState: false })
+      localApi.current = stick
+      return (
+        <div
+          ref={(el) => {
+            if (!el) return
+            scrollRef.current = el
+            if (!localBox.current) localBox.current = makeScrollBox(el, { scrollHeight: 500, clientHeight: 200 })
+          }}
+        />
+      )
+    }
+
+    act(() => root.render(<RefOnlyHarness />))
+    expect(renders).toBe(1)
+
+    localBox.current!.setScrollTop(300)
+    act(() => localBox.current!.el.dispatchEvent(new Event('scroll')))
+    localBox.current!.setScrollTop(40)
+    act(() => localBox.current!.el.dispatchEvent(new Event('scroll')))
+
+    expect(localApi.current?.followingRef.current).toBe(false)
+    expect(renders).toBe(1)
+  })
 })

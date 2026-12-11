@@ -76,6 +76,25 @@ export type ScrollResult = {
   scrollHeight: number
 }
 
+export type StreamingPhaseRow = {
+  phase: string
+  maxFrameMs: number
+  totalMs: number
+  shellRenders: number
+  composerRenders: number
+  topbarRenders: number
+  overlayRenders: number
+  messageListRenders: number
+  messageRowRenders: number
+  domPreserved: boolean
+}
+
+export type StreamingThemeResult = {
+  themeKind: 'builtin' | 'custom-imported'
+  turns: number
+  phases: StreamingPhaseRow[]
+}
+
 export type BenchResults = {
   meta: {
     userAgent: string
@@ -89,4 +108,5 @@ export type BenchResults = {
   workerScreen: WorkerScreenRow
   staged: StagedRow[]
   scroll: ScrollResult
+  streaming?: StreamingThemeResult[]
 }

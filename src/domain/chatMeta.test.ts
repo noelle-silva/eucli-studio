@@ -161,6 +161,27 @@ describe('chatMetaShapeKey：列表结构签名', () => {
     expect(chatMetaShapeKey(meta({ updatedAt: 5000 }))).toBe(chatMetaShapeKey(meta({ updatedAt: 1 })))
   })
 
+  it('运行中仅推进 chat.updatedAt 时 chatMetaFromChat 的结构签名不变（防止 runStatusChangedAt 偷带心跳时间）', () => {
+    const baseChat = {
+      id: 'chat-1',
+      title: '标题',
+      status: 'running',
+      createdAt: 1000,
+      updatedAt: 2000,
+      messages: [
+        { id: 'u1', role: 'user', type: 'user', content: 'hi', createdAt: 1500, updatedAt: 1500 },
+        { id: 'a1', role: 'assistant', type: 'assistant', content: '', parts: [{ id: 'r1', type: 'reasoning', text: '思考中' }], createdAt: 1600, updatedAt: 2000 },
+      ],
+    }
+    const laterChat = { ...baseChat, updatedAt: 9000 }
+    expect(chatMetaShapeKey(chatMetaFromChat(laterChat))).toBe(chatMetaShapeKey(chatMetaFromChat(baseChat)))
+
+    // 终态（completed）收口时间变化则必须改变签名，保证连续完成通知不丢失。
+    const completed1 = { ...baseChat, status: 'completed', updatedAt: 5000 }
+    const completed2 = { ...baseChat, status: 'completed', updatedAt: 8000 }
+    expect(chatMetaShapeKey(chatMetaFromChat(completed2))).not.toBe(chatMetaShapeKey(chatMetaFromChat(completed1)))
+  })
+
   it('对 runStatus / lastMessagePreview / listAnchorAt 敏感', () => {
     const base = chatMetaShapeKey(meta())
     expect(chatMetaShapeKey(meta({ runStatus: 'running', hasPending: true }))).not.toBe(base)

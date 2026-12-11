@@ -32,7 +32,8 @@ export type ComposerToolEntry = {
 export type ComposerToolEntriesContext = {
   loading: boolean
   activeRole: any
-  activeChat: any
+  hasActiveChat?: boolean
+  activeChat?: any
   activeTargetKind: 'role' | 'group' | 'workspace'
   roleSessionControlsEnabled: boolean
 
@@ -154,6 +155,7 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
   const {
     loading,
     activeRole,
+    hasActiveChat: hasActiveChatProp,
     activeChat,
     activeTargetKind,
     roleSessionControlsEnabled,
@@ -192,10 +194,11 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
     onOpenTaskTree,
   } = ctx
 
+  const hasActiveChat = hasActiveChatProp ?? Boolean(activeChat)
   const hookLibrary: HookPromptLibrary = hookPrompts.library || { presets: [] }
   const hookLabel = hookPromptSelectionLabel(hookLibrary, activeHookPromptMode, activeHookPromptPresetId, roleDefaultHookPromptPresetId)
   const modelButtonDisabled = loading || !activeRole || !providers.length
-  const streamButtonDisabled = loading || chatSettingsStreamSaving || !roleSessionControlsEnabled || !activeChat
+  const streamButtonDisabled = loading || chatSettingsStreamSaving || !roleSessionControlsEnabled || !hasActiveChat
 
   // 三个提示词库入口结构一致：直显是短文字按钮，菜单里是一行「xx 提示词库」。
   const promptLibraryEntry = (
@@ -419,7 +422,7 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
             <Button
               aria-label="异步工具任务"
               onClick={(e) => openAsyncToolTasks(e.currentTarget)}
-              disabled={!activeRole || !activeChat}
+              disabled={!activeRole || !hasActiveChat}
               size="small"
               variant="text"
               startIcon={<AutorenewIcon fontSize="small" />}
@@ -434,7 +437,7 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
         key: 'async-tasks',
         label: `异步工具任务：${activeAsyncToolTaskRunningCount}`,
         icon: <AutorenewIcon fontSize="small" />,
-        disabled: !activeRole || !activeChat,
+        disabled: !activeRole || !hasActiveChat,
         onSelect: (anchor) => openAsyncToolTasks(anchor),
       },
     },
@@ -471,7 +474,7 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
             <IconButton
               aria-label="清洗思维链"
               onClick={onCleanReasoning}
-              disabled={loading || !activeChat}
+              disabled={loading || !hasActiveChat}
               size="small"
               sx={composerToolIconButtonSx}
             >
@@ -484,7 +487,7 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
         key: 'clean-reasoning',
         label: '清洗思维链',
         icon: <CleaningServicesIcon fontSize="small" />,
-        disabled: loading || !activeChat,
+        disabled: loading || !hasActiveChat,
         onSelect: () => onCleanReasoning(),
       },
     },

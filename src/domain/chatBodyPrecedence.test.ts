@@ -51,9 +51,41 @@ describe('单条消息事实优先级：后台权威覆盖', () => {
     const stored = assistant('m1', '普通正文', 200)
     expect(resolveChatMessageFact({ serverMessage: stored, localMessage: local })).toBe(stored)
   })
+
+  it('历史消息与后台快照深度等价时复用本地对象引用（防止 session.change 击穿全部历史 MessageRow memo）', () => {
+    const local = assistant('m1', '稳定历史回复', 100)
+    local.parts = [{ id: 'p1', type: 'text', text: '稳定历史回复' }]
+    const stored = structuredClone(local)
+    expect(resolveChatMessageFact({ serverMessage: stored, localMessage: local })).toBe(local)
+  })
+
+  it('在途消息叠加后台拓扑后与本地对象等价时复用本地对象引用', () => {
+    const local = assistant('m2', '正在思考', 500)
+    local.parentMid = 'u1'
+    local.branchId = 'main'
+    local.createdAt = 500
+    beginAssistantRun(local, { generationId: 'run-1', stream: true, resetContent: false })
+
+    const stored = assistant('m2', '正在思考', 500)
+    stored.parentMid = 'u1'
+    stored.branchId = 'main'
+    stored.createdAt = 500
+    expect(resolveChatMessageFact({ serverMessage: stored, localMessage: local })).toBe(local)
+  })
 })
 
 describe('消息集合事实优先级：后台决定存留与顺序', () => {
+  it('全部消息未发生变化时复用原数组与原元素引用', () => {
+    const m1 = assistant('m1', '第一条', 100)
+    const m2 = assistant('m2', '第二条', 200)
+    const localMessages = [m1, m2]
+    const serverMessages = [structuredClone(m1), structuredClone(m2)]
+
+    const merged = resolveChatMessageCollectionFact({ serverMessages, localMessages })
+    expect(merged).toBe(localMessages)
+    expect(merged[0]).toBe(m1)
+    expect(merged[1]).toBe(m2)
+  })
   it('集合成员资格以服务端为准，删掉的消息不因本地旧文档复活', () => {
     const localGone = assistant('m2', '已删除')
     expect(shouldPreserveRuntimeOnlyMessage(localGone)).toBe(false)

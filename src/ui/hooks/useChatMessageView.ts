@@ -8,6 +8,16 @@ import { formatCacheRate } from '../../domain/cacheRate'
 
 type TargetKind = 'role' | 'group' | 'workspace'
 
+const EMPTY_ASYNC_TOOL_TASKS: any[] = []
+
+function sameItemArray<T>(prev: T[], next: T[]): boolean {
+  if (prev.length !== next.length) return false
+  for (let i = 0; i < prev.length; i += 1) {
+    if (prev[i] !== next[i]) return false
+  }
+  return true
+}
+
 export function useChatMessageView(deps: {
   renderChat: any
   renderChatId: string
@@ -38,15 +48,22 @@ export function useChatMessageView(deps: {
     activeTargetKind,
   } = deps
 
+  const prevAllMessagesRef = React.useRef<any[]>([])
   const allMessages: any[] = React.useMemo(() => {
     const chat: any = renderChat
     const msgs = chatAllMessagesRaw
-    if (!chat || !Array.isArray(msgs) || msgs.length === 0) return []
+    if (!chat || !Array.isArray(msgs) || msgs.length === 0) {
+      prevAllMessagesRef.current = EMPTY_ASYNC_TOOL_TASKS
+      return EMPTY_ASYNC_TOOL_TASKS
+    }
 
     // 显示的就是位置解析出来的那个节点：不再接受第二个来源。
     // 没有位置就没有可显示的内容，绝不拿“数组最后一条”或“整份消息”顶上。
     const headMid = String(viewFocusMid || '').trim()
-    if (!headMid) return []
+    if (!headMid) {
+      prevAllMessagesRef.current = EMPTY_ASYNC_TOOL_TASKS
+      return EMPTY_ASYNC_TOOL_TASKS
+    }
 
     const byId = new Map<string, any>()
     for (const m of msgs) {
@@ -67,8 +84,10 @@ export function useChatMessageView(deps: {
     }
 
     out.reverse()
+    if (sameItemArray(prevAllMessagesRef.current, out)) return prevAllMessagesRef.current
+    prevAllMessagesRef.current = out
     return out
-  }, [renderChatId, Number((renderChat as any)?.updatedAt || 0), activeBranchIdUi, viewFocusMid, chatAllMessagesRaw, chatAllMessagesRaw.length])
+  }, [renderChatId, activeBranchIdUi, viewFocusMid, chatAllMessagesRaw, chatAllMessagesRaw.length])
   const activeVisibleMessageIds = React.useMemo(() => new Set(allMessages.map((message: any) => String(message?.id || '').trim()).filter(Boolean)), [allMessages])
   const activeVisibleHeadMid = allMessages.length ? String(allMessages[allMessages.length - 1]?.id || '').trim() : ''
   const activeVisibleRunCards = React.useMemo(
@@ -94,7 +113,9 @@ export function useChatMessageView(deps: {
     return activeRunCardForAssistantMessage(runCardsForView, message)
   }
 
+  const prevSiblingsMapRef = React.useRef<Map<string, any[]>>(new Map())
   const assistantSiblingsByPrevAiMid = React.useMemo(() => {
+    const prevMap = prevSiblingsMapRef.current
     const map = new Map<string, any[]>()
     for (const m of chatAllMessagesRaw) {
       if (!m || m.role !== 'assistant') continue
@@ -106,6 +127,7 @@ export function useChatMessageView(deps: {
       list.push(m)
       map.set(prevAiMid, list)
     }
+    let allBucketsSame = map.size === prevMap.size
     for (const [k, list] of map.entries()) {
       list.sort((a: any, b: any) => {
         const da = Number(a?.createdAt || 0)
@@ -113,10 +135,19 @@ export function useChatMessageView(deps: {
         if (da !== db) return da - db
         return String(a?.id || '').localeCompare(String(b?.id || ''))
       })
-      map.set(k, list)
+      // 保留未变化分支的数组引用：尾部追加新消息或流式推进时，历史助手行不得因为新数组而击穿 memo。
+      const prevList = prevMap.get(k)
+      if (prevList && sameItemArray(prevList, list)) {
+        map.set(k, prevList)
+      } else {
+        allBucketsSame = false
+        map.set(k, list)
+      }
     }
+    if (allBucketsSame) return prevMap
+    prevSiblingsMapRef.current = map
     return map
-  }, [chatAllMessagesRaw, chatAllMessagesRaw.length, Number((renderChat as any)?.updatedAt || 0), prevAiMidByAssistantId])
+  }, [chatAllMessagesRaw, chatAllMessagesRaw.length, prevAiMidByAssistantId])
   const msgIndexById = React.useMemo(() => {
     const m = new Map<string, number>()
     for (let i = 0; i < allMessages.length; i++) {
@@ -126,6 +157,7 @@ export function useChatMessageView(deps: {
     }
     return m
   }, [allMessages])
+  const prevRenderMessagesRef = React.useRef<any[]>([])
   const renderMessages = React.useMemo(() => {
     const out: any[] = []
     for (const m of allMessages) {
@@ -134,6 +166,8 @@ export function useChatMessageView(deps: {
       if (isStaleAssistantPlaceholder(m, hasActiveRun)) continue
       out.push(m)
     }
+    if (sameItemArray(prevRenderMessagesRef.current, out)) return prevRenderMessagesRef.current
+    prevRenderMessagesRef.current = out
     return out
   }, [allMessages, activeSessionRunCardsKey, runCardsForView])
   const showActiveRunTailPending = shouldShowActiveRunTailPending(latestActiveVisibleRunCard, renderMessages, activeRunCardForMessage)
@@ -171,12 +205,37 @@ export function useChatMessageView(deps: {
   const activeContextTokenUsageText = React.useMemo(() => formatContextTokens(latestContextTokens(renderMessages)), [renderMessages])
   const activeContextTokenUsageShortText = activeContextTokenUsageText
   const activeCacheRateText = React.useMemo(() => formatCacheRate(latestCacheRate(renderMessages)), [renderMessages])
-  const activeAsyncToolTasks = React.useMemo(() => (Array.isArray((activeChat as any)?.asyncToolTasks) ? (activeChat as any).asyncToolTasks : []), [activeChat, Number((activeChat as any)?.updatedAt || 0)])
+  const activeAsyncToolTasks = React.useMemo(
+    () => (Array.isArray((activeChat as any)?.asyncToolTasks) ? (activeChat as any).asyncToolTasks : EMPTY_ASYNC_TOOL_TASKS),
+    [(activeChat as any)?.asyncToolTasks],
+  )
   const activeAsyncToolTaskRunningCount = activeAsyncToolTasks.filter((task: any) => String(task?.status || '').trim() === 'running').length
 
   const lastMsg = renderMessages.length ? renderMessages[renderMessages.length - 1] : null
   const lastMsgId = String(lastMsg?.id || '')
   const lastMsgText = messageVisibleText(lastMsg)
+  // 只扫描当前仍在生成的消息（通常 0~1 条）：当工具调用刚落进 parts 或进入待确认态时，
+  // 通知 ChatMessageList 重算工作过程分组，而不破坏任何历史消息的数组/对象引用。
+  let liveToolProcessSignature = ''
+  for (let i = renderMessages.length - 1; i >= 0; i -= 1) {
+    const m = renderMessages[i]
+    if (!isAssistantGenerating(m)) continue
+    const parts = Array.isArray(m?.parts) ? m.parts : []
+    let tools = 0
+    let pendingConfirmations = 0
+    for (const part of parts) {
+      if (String(part?.type || '').trim() !== 'tool') continue
+      tools += 1
+      const decision = part?.decision && typeof part.decision === 'object' ? part.decision : null
+      if (
+        String(part?.state || '').trim() === 'needs_confirmation' &&
+        String(decision?.status || '').trim() === 'needs_confirmation'
+      ) {
+        pendingConfirmations += 1
+      }
+    }
+    if (tools > 0) liveToolProcessSignature += `${String(m?.id || '')}:${tools}:${pendingConfirmations};`
+  }
 
   return {
     allMessages,
@@ -200,5 +259,6 @@ export function useChatMessageView(deps: {
     lastMsg,
     lastMsgId,
     lastMsgText,
+    liveToolProcessSignature,
   }
 }

@@ -87,7 +87,8 @@ export function ChatComposer(props: {
   openAsyncToolTasks: (anchor: HTMLElement | null) => void
   activeStreamOn: boolean
   chatSettingsStreamSaving: boolean
-  activeChat: any
+  hasActiveChat?: boolean
+  activeChat?: any
   onSend: () => void
   onStop: () => void
   onPaste: (e: React.ClipboardEvent) => void
@@ -149,11 +150,13 @@ export function ChatComposer(props: {
     openAsyncToolTasks,
     activeStreamOn,
     chatSettingsStreamSaving,
+    hasActiveChat: hasActiveChatProp,
     activeChat,
     onSend,
     onStop,
     onPaste,
   } = props
+  const hasActiveChat = hasActiveChatProp ?? Boolean(activeChat)
 
   // 输入区独立更新：草稿图片变化走 composer 范围，只有本组件重渲染。
   const composerRevision = useScopedUiVersion(controller, COMPOSER_REFRESH_SCOPE)
@@ -225,7 +228,7 @@ export function ChatComposer(props: {
       buildComposerToolEntries({
         loading: !!loading,
         activeRole,
-        activeChat,
+        hasActiveChat,
         activeTargetKind,
         roleSessionControlsEnabled,
         openImagePicker,
@@ -266,7 +269,7 @@ export function ChatComposer(props: {
       controller,
       loading,
       activeRole,
-      activeChat,
+      hasActiveChat,
       activeTargetKind,
       roleSessionControlsEnabled,
       openImagePicker,

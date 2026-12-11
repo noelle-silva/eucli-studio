@@ -5,7 +5,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import { RoleEditorForm } from './roleEditor/RoleEditorForm'
 
-export function RoleDialog(props: { open: boolean; controller: any; providers: any[]; modelGroups: any[]; draft: any; models: any; tools: any; hookPrompts?: any; placeholders?: any; systemPlugins?: any }) {
+export const RoleDialog = React.memo(function RoleDialog(props: { open: boolean; controller: any; providers: any[]; modelGroups: any[]; draft: any; models: any; tools: any; hookPrompts?: any; placeholders?: any; systemPlugins?: any }) {
   const { open, controller, providers, modelGroups, draft, models, tools, hookPrompts, placeholders, systemPlugins } = props
   const [moreMenuEl, setMoreMenuEl] = React.useState<HTMLElement | null>(null)
 
@@ -61,4 +61,4 @@ export function RoleDialog(props: { open: boolean; controller: any; providers: a
       </DialogActions>
     </DependableDialog>
   )
-}
+}, (prev, next) => !prev.open && !next.open)

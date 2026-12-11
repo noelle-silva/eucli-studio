@@ -24,6 +24,7 @@ node bench/run-bench.mjs
 
 ```bash
 node bench/run-bench.mjs --json                 # 输出原始 JSON
+node bench/run-bench.mjs --only streaming       # 仅跑流式思维链与工具调用卡顿基准
 node bench/run-bench.mjs --port 1460            # 指定 Vite 端口
 node bench/run-bench.mjs --chrome "C:\...\chrome.exe"
 node bench/run-bench.mjs --url http://127.0.0.1:1459/   # 复用已启动的页面
@@ -52,6 +53,7 @@ node bench/run-bench.mjs --url http://127.0.0.1:1459/   # 复用已启动的页�
 | Worker 产出上屏 | Worker 生成的 HTML 直接 `innerHTML`（含布局）的耗时，以及补上主线程消毒后的耗时 |
 | 分批上屏 | 400 条，首屏 5 条、每批 10 条；对比固定 80 ms 等待与 `scheduler.yield` 时间片让出 |
 | 滚动帧率 | 400 条已上屏消息在 2000 ms 往返滚动中的帧数、FPS、掉帧数与帧间隔分布 |
+| 流式思维链与工具调用卡顿 | 挂载完整 `AiChatApp`（40 轮历史 + 预挂载设置页 + 工作过程缩略显示），对比内置与自定义导入主题在思维链首字、持续流式与工具调用到达时的最长单帧耗时、各 Surface/MessageRow 渲染次数与活消息 DOM 保留情况 |
 
 说明：
 
@@ -91,6 +93,7 @@ bench/
 ├── parallelBench.ts         # d/e：并行解析与 Worker HTML 上屏
 ├── sessionBench.tsx         # f：分批上屏策略
 ├── scrollBench.tsx          # g：滚动帧率
+├── streamingBench.tsx       # h：完整 AiChatApp 流式思维链与工具调用卡顿基准
 ├── parsePipeline.ts         # 纯字符串解析（复用应用真实前置模块与插件）
 ├── parse.worker.ts          # 后台解析 Worker
 ├── workerPool.ts            # Worker 池

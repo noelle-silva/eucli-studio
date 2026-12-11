@@ -15,6 +15,8 @@ export type CustomScrollAreaProps = {
   stickToBottom?: boolean
   // 配合 stickToBottom：离底部时在右下角浮出圆形的回底按钮（纯图标，无障碍名「回到最新」）。
   backToBottom?: boolean
+  // 启用滚动与自制滑块：关闭时退化为透明包装层，保持子组件 React 纤维路径不变而不注册任何观测器。
+  scrollEnabled?: boolean
   hostSx?: SxProps<Theme>
   scrollSx?: SxProps<Theme>
   contentSx?: SxProps<Theme>
@@ -29,53 +31,71 @@ function sxList(value?: SxProps<Theme>) {
 }
 
 export const CustomScrollArea = React.forwardRef<HTMLDivElement, CustomScrollAreaProps>(function CustomScrollArea(props, forwardedRef) {
-  const { children, axis = 'both', showThumbs = true, stickToBottom = false, backToBottom, hostSx, scrollSx, contentSx, className, onClick, onScrollPositionChange } = props
+  const { children, axis = 'both', showThumbs = true, stickToBottom = false, backToBottom, scrollEnabled = true, hostSx, scrollSx, contentSx, className, onClick, onScrollPositionChange } = props
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   const contentRef = React.useRef<HTMLDivElement | null>(null)
 
-  const { metrics, dragging, beginDrag } = useCustomScrollbar({ scrollRef, contentRef, axis, onScrollPositionChange })
-  const { following, scrollToBottom } = useStickToBottom({ scrollRef, contentRef, enabled: stickToBottom })
-  const showBackToBottom = Boolean(backToBottom) && stickToBottom && !following
+  const { metrics, dragging, beginDrag } = useCustomScrollbar({
+    scrollRef,
+    contentRef,
+    axis,
+    enabled: scrollEnabled,
+    onScrollPositionChange,
+  })
+  const { following, scrollToBottom } = useStickToBottom({
+    scrollRef,
+    contentRef,
+    enabled: scrollEnabled && stickToBottom,
+  })
+  const showBackToBottom = scrollEnabled && Boolean(backToBottom) && stickToBottom && !following
 
   React.useImperativeHandle(forwardedRef, () => scrollRef.current as HTMLDivElement, [])
 
   return (
     <Box
       className={className}
-      sx={[
-        {
-          position: 'relative',
-          minWidth: 0,
-          minHeight: 0,
-          ...(showThumbs ? customScrollbarRevealSx : null),
-        },
-        ...sxList(hostSx),
-      ]}
+      sx={
+        scrollEnabled
+          ? [
+              {
+                position: 'relative',
+                minWidth: 0,
+                minHeight: 0,
+                ...(showThumbs ? customScrollbarRevealSx : null),
+              },
+              ...sxList(hostSx),
+            ]
+          : { minWidth: 0 }
+      }
     >
       <Box
         ref={scrollRef}
         onClick={onClick}
-        data-eucli-scroll-viewport="1"
-        sx={[
-          {
-            minWidth: 0,
-            minHeight: 0,
-            overflowY: 'auto',
-            overflowX: axis === 'y' ? 'hidden' : 'auto',
-            // 跟底时把滚动位置的控制权收回来：浏览器的滚动锚定会在上方内容变化时
-            // 自作主张改写 scrollTop，看起来就像用户往上滚了一截，跟随会被误判成让位。
-            ...(stickToBottom ? { overflowAnchor: 'none' } : null),
-            ...customScrollbarHiddenSx,
-          },
-          ...sxList(scrollSx),
-        ]}
+        data-eucli-scroll-viewport={scrollEnabled ? '1' : undefined}
+        sx={
+          scrollEnabled
+            ? [
+                {
+                  minWidth: 0,
+                  minHeight: 0,
+                  overflowY: 'auto',
+                  overflowX: axis === 'y' ? 'hidden' : 'auto',
+                  // 跟底时把滚动位置的控制权收回来：浏览器的滚动锚定会在上方内容变化时
+                  // 自作主张改写 scrollTop，看起来就像用户往上滚了一截，跟随会被误判成让位。
+                  ...(stickToBottom ? { overflowAnchor: 'none' } : null),
+                  ...customScrollbarHiddenSx,
+                },
+                ...sxList(scrollSx),
+              ]
+            : { minWidth: 0 }
+        }
       >
         <Box ref={contentRef} sx={[{ minWidth: 0 }, ...sxList(contentSx)]}>
           {children}
         </Box>
       </Box>
 
-      {showThumbs ? <CustomScrollbarThumbs metrics={metrics} dragging={dragging} onBeginDrag={beginDrag} /> : null}
+      {scrollEnabled && showThumbs ? <CustomScrollbarThumbs metrics={metrics} dragging={dragging} onBeginDrag={beginDrag} /> : null}
 
       {showBackToBottom ? (
         <IconButton

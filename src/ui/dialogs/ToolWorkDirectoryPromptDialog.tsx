@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { Button, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
 import { DependableDialog } from '../components/DependableOverlay'
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
@@ -9,7 +10,7 @@ type ToolWorkDirectoryPromptDialogProps = {
 
 // ToolWorkDirectoryPromptDialog 首次引导：展示默认落点并允许就地改目录；
 // 确认或关闭都记为已引导，之后不再打扰（设置页随时可改）。
-export function ToolWorkDirectoryPromptDialog(props: ToolWorkDirectoryPromptDialogProps) {
+export const ToolWorkDirectoryPromptDialog = React.memo(function ToolWorkDirectoryPromptDialog(props: ToolWorkDirectoryPromptDialogProps) {
   const { controller, state } = props
   const open = state?.promptOpen === true
   const saving = state?.saving === true
@@ -49,4 +50,4 @@ export function ToolWorkDirectoryPromptDialog(props: ToolWorkDirectoryPromptDial
       </DialogActions>
     </DependableDialog>
   )
-}
+}, (prev, next) => prev.state?.promptOpen !== true && next.state?.promptOpen !== true)

@@ -1,10 +1,11 @@
+import * as React from 'react'
 import { Box, DialogContent, DialogTitle, IconButton } from '@mui/material'
 import { DependableDialog } from '../components/DependableOverlay'
 import CloseIcon from '@mui/icons-material/Close'
 import StorageIcon from '@mui/icons-material/Storage'
 import { ProvidersSettingsPanel } from '../settings/ProvidersSettingsPanel'
 
-export function ProvidersDialog(props: {
+export const ProvidersDialog = React.memo(function ProvidersDialog(props: {
   open: boolean
   loading?: boolean
   controller: any
@@ -40,4 +41,4 @@ export function ProvidersDialog(props: {
       </DialogContent>
     </DependableDialog>
   )
-}
+}, (prev, next) => !prev.open && !next.open)

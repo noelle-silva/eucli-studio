@@ -81,11 +81,12 @@ async function main() {
   await cdp.send('Page.navigate', { url: viteUrl }, sessionId)
   await waitForReady(cdp, sessionId, STARTUP_TIMEOUT_MS)
 
+  const fnName = args.only === 'streaming' ? 'runStreamingOnly' : 'runAll'
   const evaluated = await cdp.send(
     'Runtime.evaluate',
     {
       expression:
-        'window.__BENCH__ && typeof window.__BENCH__.runAll === "function" ? window.__BENCH__.runAll() : Promise.reject(new Error("window.__BENCH__ 未就绪"))',
+        `window.__BENCH__ && typeof window.__BENCH__.${fnName} === "function" ? window.__BENCH__.${fnName}() : Promise.reject(new Error("window.__BENCH__.${fnName} 未就绪"))`,
       awaitPromise: true,
       returnByValue: true,
       userGesture: false,
@@ -130,6 +131,7 @@ function parseArgs(argv) {
     else if (item === '--timeout') out.timeout = argv[++i]
     else if (item === '--run-timeout') out.runTimeout = argv[++i]
     else if (item === '--chrome') out.chrome = argv[++i]
+    else if (item === '--only') out.only = argv[++i]
     else throw new Error(`未知参数：${item}`)
   }
   return out
@@ -145,6 +147,7 @@ function printHelp() {
   --timeout <ms>       页面就绪超时，默认 120000
   --run-timeout <ms>   测量执行超时，默认 600000
   --json               输出 JSON 而不是表格
+  --only <suite>       仅运行指定套件（如 streaming）
   -h, --help           显示帮助
 
 环境变量：
@@ -349,13 +352,14 @@ function isUsefulPageError(line) {
 
 function printResults(results) {
   printEnvironment(results)
-  printSingle(results.single)
-  printBatch(results.batch)
-  printParallel(results.parallel)
-  printWorkerScreen(results.workerScreen)
-  printStaged(results.staged)
-  printScroll(results.scroll)
-  printNotes(results)
+  if (results.single) printSingle(results.single)
+  if (results.batch) printBatch(results.batch)
+  if (results.parallel) printParallel(results.parallel)
+  if (results.workerScreen) printWorkerScreen(results.workerScreen)
+  if (results.staged) printStaged(results.staged)
+  if (results.scroll) printScroll(results.scroll)
+  if (results.streaming) printStreaming(results.streaming)
+  if (results.staged && results.scroll) printNotes(results)
 }
 
 function printEnvironment(results) {
@@ -485,6 +489,27 @@ function printScroll(scroll) {
       ],
     ],
   )
+}
+
+function printStreaming(variants) {
+  for (const variant of variants) {
+    printTable(
+      `h. 流式思维链与工具调用卡顿（theme=${variant.themeKind}, ${variant.turns} 轮历史）`,
+      ['阶段', '最长单帧 ms', '阶段总 ms', 'shell', 'composer', 'topbar', 'overlay', 'list', 'row', 'DOM 保留'],
+      variant.phases.map((row) => [
+        row.phase,
+        fixed(row.maxFrameMs),
+        fixed(row.totalMs),
+        String(row.shellRenders),
+        String(row.composerRenders),
+        String(row.topbarRenders),
+        String(row.overlayRenders),
+        String(row.messageListRenders),
+        String(row.messageRowRenders),
+        row.domPreserved ? '是' : '否(重建!)',
+      ]),
+    )
+  }
 }
 
 function printNotes(results) {
