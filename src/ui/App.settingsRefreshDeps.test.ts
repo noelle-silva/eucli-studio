@@ -7,7 +7,7 @@ const SETTINGS_PANEL_HOST_SOURCE = readFileSync(new URL('./settings/SettingsPane
 
 function extractSettingsContentBlock(): string {
   const start = APP_SOURCE.indexOf('const settingsContent = React.useMemo')
-  const end = APP_SOURCE.indexOf('const overlayImagePicker')
+  const end = APP_SOURCE.indexOf('const settingsSurface = React.useMemo', start)
   expect(start).toBeGreaterThanOrEqual(0)
   expect(end).toBeGreaterThan(start)
   return APP_SOURCE.slice(start, end)

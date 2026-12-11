@@ -495,11 +495,12 @@ function printStreaming(variants) {
   for (const variant of variants) {
     printTable(
       `h. 流式思维链与工具调用卡顿（theme=${variant.themeKind}, ${variant.turns} 轮历史）`,
-      ['阶段', '最长单帧 ms', '阶段总 ms', 'shell', 'composer', 'topbar', 'overlay', 'list', 'row', 'DOM 保留'],
+      ['阶段', '最长单帧 ms', '阶段总 ms', 'appRoot', 'shell', 'composer', 'topbar', 'overlay', 'list', 'row', 'DOM 保留'],
       variant.phases.map((row) => [
         row.phase,
         fixed(row.maxFrameMs),
         fixed(row.totalMs),
+        String(row.appRootRenders),
         String(row.shellRenders),
         String(row.composerRenders),
         String(row.topbarRenders),

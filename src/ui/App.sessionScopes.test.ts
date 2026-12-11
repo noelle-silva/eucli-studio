@@ -6,6 +6,17 @@ import { refreshScopes } from '../domain/uiRefreshScope'
 const APP_SOURCE = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8')
 const FAVORITE_FOLDERS_SOURCE = readFileSync(new URL('./hooks/useFavoriteFolders.tsx', import.meta.url), 'utf8')
 
+function splitAppColdAndHotSections(): { coldRoot: string; hotWorkspace: string } {
+  const coldStart = APP_SOURCE.indexOf('export function AiChatApp(')
+  const splitIndex = APP_SOURCE.indexOf('const ChatWorkspaceShell = React.memo(')
+  expect(coldStart).toBeGreaterThan(0)
+  expect(splitIndex).toBeGreaterThan(coldStart)
+  return {
+    coldRoot: APP_SOURCE.slice(coldStart, splitIndex),
+    hotWorkspace: APP_SOURCE.slice(splitIndex),
+  }
+}
+
 describe('App 精准通知订阅', () => {
   it('直接读取 controller 状态，不再使用全局订阅', () => {
     expect(APP_SOURCE).toContain('const s = controller.getState()')
@@ -52,10 +63,27 @@ describe('App 精准通知订阅', () => {
     expect(APP_ROOT_REFRESH_SCOPES).toContain(refreshScopes.entities('plugins'))
   })
 
-  it('订阅 runCards；composer 由输入区自订阅，App 不跟着重渲染', () => {
-    expect(APP_SOURCE).toContain('useScopedUiVersion(controller, refreshScopes.runCards())')
-    expect(APP_SOURCE).not.toContain('useScopedUiVersion(controller, refreshScopes.composer())')
-    expect(APP_SOURCE).toContain('[appDataVersion, runCardsVersion, activeChatListVersion, s, data]')
+  it('冷壳层根 AiChatApp 只订阅 appData / settings / 壳层实体域，绝不订阅高频流式与导航地址', () => {
+    const { coldRoot } = splitAppColdAndHotSections()
+    expect(coldRoot).toContain('useScopedUiVersion(controller, refreshScopes.appData())')
+    expect(coldRoot).toContain('useScopedUiVersion(controller, refreshScopes.settings())')
+    expect(coldRoot).toContain('useScopedUiVersions(controller, APP_ROOT_REFRESH_SCOPES)')
+    expect(coldRoot).not.toContain('refreshScopes.runCards()')
+    expect(coldRoot).not.toContain('refreshScopes.chatList(')
+    expect(coldRoot).not.toContain('refreshScopes.session(')
+    expect(coldRoot).not.toContain('refreshScopes.navigation()')
+    expect(coldRoot).not.toContain('refreshScopes.composer()')
+    expect(coldRoot).not.toContain('useSessionRunObservations')
+  })
+
+  it('热工作区 ChatWorkspaceShell 承接 runCards / chatList / session / navigation 订阅，composer 仍由输入区自订阅', () => {
+    const { hotWorkspace } = splitAppColdAndHotSections()
+    expect(hotWorkspace).toContain('useScopedUiVersion(controller, refreshScopes.runCards())')
+    expect(hotWorkspace).toContain('useScopedUiVersion(controller, refreshScopes.navigation())')
+    expect(hotWorkspace).toContain('refreshScopes.chatList(activeTargetKind, activeChatTargetId)')
+    expect(hotWorkspace).toContain('refreshScopes.session(activeTargetKind, activeChatTargetId, activeChatId)')
+    expect(hotWorkspace).not.toContain('useScopedUiVersion(controller, refreshScopes.composer())')
+    expect(hotWorkspace).toContain('[appDataVersion, runCardsVersion, activeChatListVersion, s, data]')
   })
 
   it('运行观测不再依赖全局数据版本', () => {
