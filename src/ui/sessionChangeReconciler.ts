@@ -1,3 +1,4 @@
+import { chatMetaShapeKey } from '../domain/chatMeta'
 import { normalizeSessionChange, sessionChangeViewTarget, type SessionChangeViewTarget } from '../domain/sessionChange'
 import { refreshScopes } from '../domain/uiRefreshScope'
 import { workspaceRoleTargetId } from '../domain/workspaceRoleTarget'
@@ -155,9 +156,75 @@ export function createSessionChangeReconciler(deps: SessionChangeReconcilerDeps)
     return deps.activeChatIdForScope({ kind: target.kind, targetId: target.targetId })
   }
 
-  function notifyRefreshed(target: SessionChangeViewTarget) {
-    deps.emitScope(refreshScopes.chatList(target.kind, target.targetId))
-    if (activeChatIdFor(target) === target.chatId) {
+  type ChatViewSnapshot = {
+    metaShape: string
+    messages: any[]
+    messageRefs: any[]
+    title: string
+    status: string
+    branchingKey: string
+    settingsKey: string
+    asyncTasksCount: number
+  }
+
+  function chatMetaFor(target: SessionChangeViewTarget): any {
+    const box = chatsBoxFor(target)
+    const metas = Array.isArray(box?.chatMetas) ? box.chatMetas : []
+    return metas.find((meta: any) => String(meta?.id || '').trim() === target.chatId) || null
+  }
+
+  function snapshotChatView(target: SessionChangeViewTarget): ChatViewSnapshot {
+    const chat = loadedChatFor(target)
+    const messages = Array.isArray(chat?.messages) ? chat.messages : []
+    const branches = Array.isArray(chat?.branching?.branches) ? chat.branching.branches : []
+    const branchingKey = `${String(chat?.branching?.activeBranchId || '')}|${branches
+      .map((branch: any) => `${String(branch?.id || '')}:${String(branch?.headMid || '')}:${String(branch?.forkFromMid || '')}`)
+      .join(',')}`
+    const modelOverride = chat?.modelOverride
+    const settingsKey = [
+      String(modelOverride?.kind || ''),
+      String(modelOverride?.providerId || ''),
+      String(modelOverride?.groupId || ''),
+      String(modelOverride?.modelId || ''),
+      String(chat?.reasoningEffort || ''),
+      String(chat?.streamEnabled ?? ''),
+      String(chat?.hookPromptMode || ''),
+      String(chat?.hookPromptPresetId || ''),
+    ].join('\u0000')
+    const asyncTasks = Array.isArray(chat?.asyncToolTasks) ? chat.asyncToolTasks : []
+    return {
+      metaShape: chatMetaShapeKey(chatMetaFor(target)),
+      messages,
+      messageRefs: messages.slice(),
+      title: String(chat?.title || ''),
+      status: String(chat?.status || ''),
+      branchingKey,
+      settingsKey,
+      asyncTasksCount: asyncTasks.length,
+    }
+  }
+
+  function sessionViewFactChanged(before: ChatViewSnapshot, after: ChatViewSnapshot): boolean {
+    if (before.title !== after.title) return true
+    if (before.status !== after.status) return true
+    if (before.branchingKey !== after.branchingKey) return true
+    if (before.settingsKey !== after.settingsKey) return true
+    if (before.asyncTasksCount !== after.asyncTasksCount) return true
+    if (before.messageRefs.length !== after.messageRefs.length) return true
+    for (let i = 0; i < before.messageRefs.length; i += 1) {
+      if (before.messageRefs[i] !== after.messageRefs[i]) return true
+    }
+    return false
+  }
+
+  function notifyRefreshed(
+    target: SessionChangeViewTarget,
+    diff: { listChanged: boolean; sessionChanged: boolean } = { listChanged: true, sessionChanged: true },
+  ) {
+    if (diff.listChanged) {
+      deps.emitScope(refreshScopes.chatList(target.kind, target.targetId))
+    }
+    if (diff.sessionChanged && activeChatIdFor(target) === target.chatId) {
       deps.emitScope(refreshScopes.session(target.kind, target.targetId, target.chatId))
     }
   }
@@ -246,10 +313,16 @@ export function createSessionChangeReconciler(deps: SessionChangeReconcilerDeps)
     const localVersion = localSessionVersion(target)
     if (localVersion > 0 && change.version <= localVersion) return
 
+    const beforeView = snapshotChatView(target)
     void requestRefresh(target, change.version)
       .then((changed) => {
         if (deps.isDisposed() || !changed) return
-        if (isActiveTarget(target)) notifyRefreshed(target)
+        if (!isActiveTarget(target)) return
+        const afterView = snapshotChatView(target)
+        const listChanged = beforeView.metaShape !== afterView.metaShape
+        const sessionChanged = sessionViewFactChanged(beforeView, afterView)
+        if (!listChanged && !sessionChanged) return
+        notifyRefreshed(target, { listChanged, sessionChanged })
       })
       .catch(() => {})
   }

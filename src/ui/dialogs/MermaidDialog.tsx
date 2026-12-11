@@ -13,7 +13,7 @@ import { exportSvgElementToPngDataUrl, parseSvgSize } from '../../render/mermaid
 import { useEvent } from '../hooks/useEvent'
 import { usePanZoomStage } from '../hooks/usePanZoomStage'
 
-export function MermaidDialog(props: { open: boolean; controller: any; mermaid: any }) {
+export const MermaidDialog = React.memo(function MermaidDialog(props: { open: boolean; controller: any; mermaid: any }) {
   const { open, controller, mermaid } = props
   const items = Array.isArray(mermaid?.items) ? mermaid.items : []
   const len = items.length
@@ -242,4 +242,4 @@ export function MermaidDialog(props: { open: boolean; controller: any; mermaid: 
       </Box>
     </DependableDialog>
   )
-}
+}, (prev, next) => !prev.open && !next.open)

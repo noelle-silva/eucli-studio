@@ -109,7 +109,7 @@ const COMPOSER_STABLE_PROPS = {
   openAsyncToolTasks: () => {},
   activeStreamOn: false,
   chatSettingsStreamSaving: false,
-  activeChat: { id: '' },
+  hasActiveChat: true,
   onSend: () => {},
   onStop: () => {},
   onPaste: () => {},

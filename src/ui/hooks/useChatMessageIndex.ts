@@ -3,6 +3,14 @@ import { ebRoleRunCardShapeKey, readActiveEbRunCardsForTarget } from '../../doma
 
 type TargetKind = 'role' | 'group' | 'workspace'
 
+function reuseSameMap<K, V>(prev: Map<K, V>, next: Map<K, V>): Map<K, V> {
+  if (prev.size !== next.size) return next
+  for (const [key, value] of next.entries()) {
+    if (!prev.has(key) || prev.get(key) !== value) return next
+  }
+  return prev
+}
+
 export function useChatMessageIndex(deps: {
   s: any
   renderChat: any
@@ -15,6 +23,7 @@ export function useChatMessageIndex(deps: {
   const { s, renderChat, renderChatId, activeChatId, activeChat, activeTargetKind, activeChatTargetId } = deps
 
   const chatAllMessagesRaw: any[] = Array.isArray(renderChat?.messages) ? (renderChat.messages as any[]) : []
+  const prevChatAllByIdRef = React.useRef<Map<string, any>>(new Map())
   const chatAllById = React.useMemo(() => {
     const m = new Map<string, any>()
     for (const it of chatAllMessagesRaw) {
@@ -22,8 +31,11 @@ export function useChatMessageIndex(deps: {
       if (!id || m.has(id)) continue
       m.set(id, it)
     }
-    return m
-  }, [chatAllMessagesRaw, chatAllMessagesRaw.length, Number((renderChat as any)?.updatedAt || 0)])
+    const stable = reuseSameMap(prevChatAllByIdRef.current, m)
+    prevChatAllByIdRef.current = stable
+    return stable
+  }, [chatAllMessagesRaw, chatAllMessagesRaw.length])
+  const prevChatAllIndexByIdRef = React.useRef<Map<string, number>>(new Map())
   const chatAllIndexById = React.useMemo(() => {
     const m = new Map<string, number>()
     for (let i = 0; i < chatAllMessagesRaw.length; i++) {
@@ -31,11 +43,14 @@ export function useChatMessageIndex(deps: {
       if (!id || m.has(id)) continue
       m.set(id, i)
     }
-    return m
-  }, [chatAllMessagesRaw, chatAllMessagesRaw.length, Number((renderChat as any)?.updatedAt || 0)])
+    const stable = reuseSameMap(prevChatAllIndexByIdRef.current, m)
+    prevChatAllIndexByIdRef.current = stable
+    return stable
+  }, [chatAllMessagesRaw, chatAllMessagesRaw.length])
   // 上一轮助手只按后台父子拓扑回溯：
   // assistant.parentMid 指向用户消息，用户消息的 parentMid 才是上一轮助手。
   // 禁止用数组顺序推断「上一个 AI 消息」，那是第二套拓扑。
+  const prevAiMidMapRef = React.useRef<Map<string, string>>(new Map())
   const prevAiMidByAssistantId = React.useMemo(() => {
     const out = new Map<string, string>()
     for (const message of chatAllMessagesRaw) {
@@ -50,8 +65,10 @@ export function useChatMessageIndex(deps: {
       if (!prevAi || prevAi.role !== 'assistant') continue
       out.set(mid, prevAiMid)
     }
-    return out
-  }, [chatAllMessagesRaw, chatAllMessagesRaw.length, Number((renderChat as any)?.updatedAt || 0), chatAllById])
+    const stable = reuseSameMap(prevAiMidMapRef.current, out)
+    prevAiMidMapRef.current = stable
+    return stable
+  }, [chatAllMessagesRaw, chatAllMessagesRaw.length, chatAllById])
   const activeSessionRunCards = readActiveEbRunCardsForTarget(s, activeTargetKind, String(activeChatTargetId || ''), renderChatId)
   // 结构版本：只由卡片的结构字段决定（定义见 domain/activeRunCards 的 ebRoleRunCardShapeKey）。
   // 纯心跳推进不会改变它，因此流式输出不会让整张消息列表失效。

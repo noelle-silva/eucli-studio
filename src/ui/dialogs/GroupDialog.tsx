@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { Box, Button, DialogActions, DialogTitle, IconButton } from '@mui/material'
 import { DependableDialog } from '../components/DependableOverlay'
 import CloseIcon from '@mui/icons-material/Close'
@@ -5,7 +6,7 @@ import SettingsIcon from '@mui/icons-material/Settings'
 import { ScrollableDialogContent } from '../components/ScrollableDialogContent'
 import { GroupEditorForm } from './GroupEditorForm'
 
-export function GroupDialog(props: { open: boolean; controller: any; roles: any[]; draft: any }) {
+export const GroupDialog = React.memo(function GroupDialog(props: { open: boolean; controller: any; roles: any[]; draft: any }) {
   const { open, controller, roles, draft } = props
 
   const editGroupId = String((draft as any)?.editGroupId || '')
@@ -33,4 +34,4 @@ export function GroupDialog(props: { open: boolean; controller: any; roles: any[
       </DialogActions>
     </DependableDialog>
   )
-}
+}, (prev, next) => !prev.open && !next.open)

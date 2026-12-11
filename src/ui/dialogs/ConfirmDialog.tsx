@@ -1,7 +1,8 @@
+import * as React from 'react'
 import { Button, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
 import { DependableDialog } from '../components/DependableOverlay'
 
-export function ConfirmDialog(props: { open: boolean; controller: any; draft: any; roles: any[]; groups: any[]; providers: any[]; workspaces?: any[] }) {
+export const ConfirmDialog = React.memo(function ConfirmDialog(props: { open: boolean; controller: any; draft: any; roles: any[]; groups: any[]; providers: any[]; workspaces?: any[] }) {
   const { open, controller, draft, roles, groups, providers, workspaces } = props
   const rid = String(draft?.deleteRoleId || '')
   const gid = String((draft as any)?.deleteGroupId || '')
@@ -64,5 +65,5 @@ export function ConfirmDialog(props: { open: boolean; controller: any; draft: an
       </DialogActions>
     </DependableDialog>
   )
-}
+}, (prev, next) => !prev.open && !next.open)
 

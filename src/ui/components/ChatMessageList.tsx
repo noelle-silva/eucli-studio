@@ -50,6 +50,8 @@ type ChatMessageListProps = {
   userMessageCollapseLines: number
   reasoningDisplayMode: ReasoningDisplayMode
   reasoningRenderEnabled: boolean
+  // 运行中消息的工具部件签名：仅驱动工作过程分组重算，不放进 uiPolicy，避免惊动历史 MessageRow。
+  liveToolProcessSignature?: string
   // 工作过程缩略显示：开关决定是否渲染统计块，档位决定默认展开状态。
   workProcessDisplayEnabled: boolean
   workProcessDisplayMode: WorkProcessDisplayMode
@@ -118,6 +120,7 @@ export const ChatMessageList = React.memo(function ChatMessageList(props: ChatMe
     userMessageCollapseLines,
     reasoningDisplayMode,
     reasoningRenderEnabled,
+    liveToolProcessSignature = '',
     workProcessDisplayEnabled,
     workProcessDisplayMode,
     workProcessInnerScrollEnabled,
@@ -313,6 +316,15 @@ export const ChatMessageList = React.memo(function ChatMessageList(props: ChatMe
     [messageBatchGroups],
   )
 
+  // 记录本会话内曾以「生成中」状态上屏的助手消息：即使这轮先只输出思维链、稍后才出现首个工具调用，
+  // 它也始终留在同一枚 ToolProcessSlot 纤维位置里，工具调用到达或运行收尾都不会卸载重建 MessageRow / DOM。
+  const slotCacheScopeRef = React.useRef(String(cacheScope || ''))
+  const liveWrappedIdsRef = React.useRef<Set<string>>(new Set())
+  if (slotCacheScopeRef.current !== String(cacheScope || '')) {
+    slotCacheScopeRef.current = String(cacheScope || '')
+    liveWrappedIdsRef.current = new Set()
+  }
+
   const messageRows = React.useMemo(() => {
     const rows: React.ReactNode[] = []
     // 关闭缩略显示时逐消息输出，不产生统计块。
@@ -320,67 +332,71 @@ export const ChatMessageList = React.memo(function ChatMessageList(props: ChatMe
       for (const message of revealedFlow) rows.push(renderRow(message))
       return rows
     }
+    const pushStandalone = (message: any) => {
+      const mid = messageId(message)
+      if (mid && message?.role === 'assistant' && !message?.displayOnlyPendingRunTail) {
+        if (isAssistantGenerating(message)) liveWrappedIdsRef.current.add(mid)
+        if (liveWrappedIdsRef.current.has(mid)) {
+          const key = `tool-process:${mid}`
+          rows.push(
+            <ToolProcessSlot
+              key={key}
+              rangeKey={key}
+              activeProcess={false}
+              rounds={0}
+              toolCalls={0}
+              pendingConfirmations={0}
+              expanded
+              active={false}
+              innerScrollEnabled={workProcessInnerScrollEnabled}
+              innerScrollHeight={workProcessInnerScrollHeight}
+              innerScrollWidth={workProcessInnerScrollWidth}
+              innerScrollChainingEnabled={workProcessInnerScrollChainingEnabled}
+              onToggle={toggleToolProcess}
+              messages={[message]}
+              renderRow={renderRow}
+            />,
+          )
+          return
+        }
+      }
+      rows.push(renderRow(message))
+    }
+
     let cursor = 0
     for (const range of findToolProcessRanges(revealedFlow, { isLive: isAssistantGenerating })) {
-      for (let index = cursor; index < range.start; index++) rows.push(renderRow(revealedFlow[index]))
-      const key = `tool-process:${messageId(revealedFlow[range.start]) || range.start}`
+      for (let index = cursor; index < range.start; index++) pushStandalone(revealedFlow[index])
+      const startMid = messageId(revealedFlow[range.start])
+      const key = `tool-process:${startMid || range.start}`
+      const slice = revealedFlow.slice(range.start, range.end + 1)
       // 「输出中」的判定：这一段里还有消息在生成。
-      const active = revealedFlow
-        .slice(range.start, range.end + 1)
-        .some((message) => isAssistantGenerating(message))
+      const active = slice.some((message) => isAssistantGenerating(message))
       const manual = manualExpanded.get(key)
       const expanded = manual === undefined ? workProcessExpandedByMode(workProcessDisplayMode, active) : manual
-      const onToggle = () => toggleToolProcess(key, expanded)
       rows.push(
-        <Box
+        <ToolProcessSlot
           key={key}
-          sx={{
-            borderRadius: 3,
-            overflow: 'hidden',
-            bgcolor: 'color-mix(in srgb, var(--studio-primary) 10%, transparent)',
-            boxShadow: 'var(--studio-shadow-soft)',
-            // 开内部滚动时整块按设置收窄并居中（上下限见 domain/workProcessDisplay）。
-            ...(workProcessInnerScrollEnabled ? { width: `${workProcessInnerScrollWidth}%`, mx: 'auto' } : null),
-          }}
-        >
-          {toolProcessBar('start', range, expanded, active, onToggle)}
-          <Collapse in={expanded} timeout={180} unmountOnExit>
-            {workProcessInnerScrollEnabled ? (
-              <Box>
-                {/* 到边界后的位移交给谁由设置里的「滚到边界继续传递」决定：
-                    关闭时就地停住（contain），开启则走浏览器原生滚动链交给外层消息区。
-                    贴底时跟着新输出继续贴住，用户上滚即让位并在右下角浮出回底按钮。 */}
-                <CustomScrollArea
-                  axis="y"
-                  stickToBottom
-                  backToBottom
-                  hostSx={{ maxHeight: workProcessInnerScrollHeight }}
-                  scrollSx={{
-                    maxHeight: workProcessInnerScrollHeight,
-                    pr: 1,
-                    overscrollBehavior: workProcessInnerScrollChainingEnabled ? 'auto' : 'contain',
-                  }}
-                >
-                  <Stack spacing={1.25} sx={{ pt: 1.25 }}>
-                    {revealedFlow.slice(range.start, range.end + 1).map(renderRow)}
-                  </Stack>
-                </CustomScrollArea>
-                {toolProcessBar('end', range, expanded, active, onToggle)}
-              </Box>
-            ) : (
-              <Stack spacing={1.25} sx={{ pt: 1.25 }}>
-                {revealedFlow.slice(range.start, range.end + 1).map(renderRow)}
-                {toolProcessBar('end', range, expanded, active, onToggle)}
-              </Stack>
-            )}
-          </Collapse>
-        </Box>,
+          rangeKey={key}
+          activeProcess
+          rounds={range.rounds}
+          toolCalls={range.toolCalls}
+          pendingConfirmations={range.pendingConfirmations}
+          expanded={expanded}
+          active={active}
+          innerScrollEnabled={workProcessInnerScrollEnabled}
+          innerScrollHeight={workProcessInnerScrollHeight}
+          innerScrollWidth={workProcessInnerScrollWidth}
+          innerScrollChainingEnabled={workProcessInnerScrollChainingEnabled}
+          onToggle={toggleToolProcess}
+          messages={slice}
+          renderRow={renderRow}
+        />,
       )
       cursor = range.end + 1
     }
-    for (let index = cursor; index < revealedFlow.length; index++) rows.push(renderRow(revealedFlow[index]))
+    for (let index = cursor; index < revealedFlow.length; index++) pushStandalone(revealedFlow[index])
     return rows
-  }, [revealedFlow, renderRow, manualExpanded, toggleToolProcess, workProcessDisplayEnabled, workProcessDisplayMode, workProcessInnerScrollEnabled, workProcessInnerScrollHeight, workProcessInnerScrollWidth, workProcessInnerScrollChainingEnabled])
+  }, [revealedFlow, renderRow, manualExpanded, toggleToolProcess, liveToolProcessSignature, workProcessDisplayEnabled, workProcessDisplayMode, workProcessInnerScrollEnabled, workProcessInnerScrollHeight, workProcessInnerScrollWidth, workProcessInnerScrollChainingEnabled])
 
   return (
     <Stack spacing={1.25} useFlexGap sx={{ position: 'relative' }}>
@@ -393,6 +409,135 @@ export const ChatMessageList = React.memo(function ChatMessageList(props: ChatMe
     </Stack>
   )
 })
+
+const TOOL_PROCESS_INNER_STACK_SX = { pt: 1.25 } as const
+
+type ToolProcessSlotProps = {
+  rangeKey: string
+  activeProcess: boolean
+  rounds: number
+  toolCalls: number
+  pendingConfirmations: number
+  expanded: boolean
+  active: boolean
+  innerScrollEnabled: boolean
+  innerScrollHeight: number
+  innerScrollWidth: number
+  innerScrollChainingEnabled: boolean
+  onToggle: (key: string, expanded: boolean) => void
+  messages: any[]
+  renderRow: (message: any) => React.ReactNode
+}
+
+function sameMessageSlice(prev: any[], next: any[]) {
+  if (prev.length !== next.length) return false
+  for (let i = 0; i < prev.length; i += 1) {
+    if (prev[i] !== next[i]) return false
+  }
+  return true
+}
+
+// 工作过程槽位：
+// 1. 历史已收起区间在尾部追加消息或流式推进时完全跳过重渲染（React.memo）；
+// 2. 生成中的助手消息从首帧开始位于同一组件路径下（activeProcess=false 为透明透传），
+//    首个工具调用落入时原地激活边框、统计条与内滚动，绝不卸载重建 MessageRow 与思维链 DOM。
+const ToolProcessSlot = React.memo(
+  function ToolProcessSlot(props: ToolProcessSlotProps) {
+    const {
+      rangeKey,
+      activeProcess,
+      rounds,
+      toolCalls,
+      pendingConfirmations,
+      expanded,
+      active,
+      innerScrollEnabled,
+      innerScrollHeight,
+      innerScrollWidth,
+      innerScrollChainingEnabled,
+      onToggle,
+      messages,
+      renderRow,
+    } = props
+
+    const handleToggle = React.useCallback(() => onToggle(rangeKey, expanded), [onToggle, rangeKey, expanded])
+    const outerSx = React.useMemo(
+      () =>
+        activeProcess
+          ? {
+              borderRadius: 3,
+              overflow: 'hidden',
+              bgcolor: 'color-mix(in srgb, var(--studio-primary) 10%, transparent)',
+              boxShadow: 'var(--studio-shadow-soft)',
+              // 开内部滚动时整块按设置收窄并居中（上下限见 domain/workProcessDisplay）。
+              ...(innerScrollEnabled ? { width: `${innerScrollWidth}%`, mx: 'auto' } : null),
+            }
+          : { minWidth: 0 },
+      [activeProcess, innerScrollEnabled, innerScrollWidth],
+    )
+    const hostSx = React.useMemo(() => ({ maxHeight: innerScrollHeight }), [innerScrollHeight])
+    const scrollSx = React.useMemo(
+      () => ({
+        maxHeight: innerScrollHeight,
+        pr: 1,
+        overscrollBehavior: innerScrollChainingEnabled ? 'auto' : 'contain',
+      }),
+      [innerScrollHeight, innerScrollChainingEnabled],
+    )
+    const rangeSummary = React.useMemo(
+      () => ({ rounds, toolCalls, pendingConfirmations }),
+      [rounds, toolCalls, pendingConfirmations],
+    )
+    const useInnerScroll = activeProcess && innerScrollEnabled
+
+    return (
+      <Box sx={outerSx}>
+        {activeProcess ? toolProcessBar('start', rangeSummary, expanded, active, handleToggle) : null}
+        <Collapse in={activeProcess ? expanded : true} timeout={activeProcess ? 180 : 0} unmountOnExit={activeProcess}>
+          <Box>
+            {/* 到边界后的位移交给谁由设置里的「滚到边界继续传递」决定：
+                关闭时就地停住（contain），开启则走浏览器原生滚动链交给外层消息区。
+                贴底时跟着新输出继续贴住，用户上滚即让位并在右下角浮出回底按钮。 */}
+            <CustomScrollArea
+              axis="y"
+              scrollEnabled={useInnerScroll}
+              stickToBottom={useInnerScroll}
+              backToBottom={useInnerScroll}
+              hostSx={hostSx}
+              scrollSx={scrollSx}
+            >
+              <Stack spacing={1.25} sx={activeProcess ? TOOL_PROCESS_INNER_STACK_SX : undefined}>
+                {messages.map(renderRow)}
+              </Stack>
+            </CustomScrollArea>
+            {activeProcess ? toolProcessBar('end', rangeSummary, expanded, active, handleToggle) : null}
+          </Box>
+        </Collapse>
+      </Box>
+    )
+  },
+  (prev, next) => {
+    if (
+      prev.rangeKey !== next.rangeKey ||
+      prev.activeProcess !== next.activeProcess ||
+      prev.rounds !== next.rounds ||
+      prev.toolCalls !== next.toolCalls ||
+      prev.pendingConfirmations !== next.pendingConfirmations ||
+      prev.expanded !== next.expanded ||
+      prev.active !== next.active ||
+      prev.innerScrollEnabled !== next.innerScrollEnabled ||
+      prev.innerScrollHeight !== next.innerScrollHeight ||
+      prev.innerScrollWidth !== next.innerScrollWidth ||
+      prev.innerScrollChainingEnabled !== next.innerScrollChainingEnabled ||
+      prev.onToggle !== next.onToggle
+    ) {
+      return false
+    }
+    // 已收起的历史工作过程不渲染子行：无需受尾部新消息导致的 renderRow 身份变化影响。
+    if (prev.activeProcess && !prev.expanded) return true
+    return prev.renderRow === next.renderRow && sameMessageSlice(prev.messages, next.messages)
+  },
+)
 
 // 工具过程的上界 / 下界：沿用工具调用卡片的纸面、标题层级与展开图标。
 // 上下两条同构，箭头只反映当前是展开还是收起。

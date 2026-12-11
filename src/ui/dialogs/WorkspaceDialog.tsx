@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { Box, Button, DialogActions, DialogContent, DialogTitle, IconButton } from '@mui/material'
 import { DependableDialog } from '../components/DependableOverlay'
 import CloseIcon from '@mui/icons-material/Close'
@@ -5,7 +6,7 @@ import SettingsIcon from '@mui/icons-material/Settings'
 import { NEW_WORKSPACE_ID } from '../../domain/constants'
 import { WorkspaceEditorForm } from './workspaceEditor/WorkspaceEditorForm'
 
-export function WorkspaceDialog(props: { open: boolean; controller: any; draft: any; roles: any[] }) {
+export const WorkspaceDialog = React.memo(function WorkspaceDialog(props: { open: boolean; controller: any; draft: any; roles: any[] }) {
   const { open, controller, draft, roles } = props
   const editWorkspaceId = String((draft as any)?.editWorkspaceId || '')
   const isNew = editWorkspaceId === NEW_WORKSPACE_ID
@@ -45,4 +46,4 @@ export function WorkspaceDialog(props: { open: boolean; controller: any; draft: 
       </DialogActions>
     </DependableDialog>
   )
-}
+}, (prev, next) => !prev.open && !next.open)

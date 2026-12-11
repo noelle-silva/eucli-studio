@@ -512,7 +512,7 @@ export function useChatTree(deps: {
       return !isStaleAssistantPlaceholder(message, hasActiveRun)
     })
     return buildChatTreeLayout(treeMessages, { maxNodes: 900 })
-  }, [renderChatId, Number((renderChat as any)?.updatedAt || 0), treeOpen, chatAllMessagesRaw.length, activeSessionRunCardsKey, graphMessages])
+  }, [renderChat, renderChatId, treeOpen, chatAllMessagesRaw, activeSessionRunCardsKey, graphMessages])
 
   const treeRender = React.useMemo(() => {
     const tl: any = treeLayout

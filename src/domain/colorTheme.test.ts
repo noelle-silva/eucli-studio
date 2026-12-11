@@ -90,6 +90,21 @@ describe('getColorThemeColors', () => {
     const light = getColorThemeColors({ id: 'x', name: 'x', description: '', mode: 'light', baseColors: base })
     expect(wcagContrast(light.buttonText, base.primary)).toBeGreaterThanOrEqual(4.5)
   })
+
+  it('reuses the exact same derived palette object reference for equal custom presets', () => {
+    const first = getColorThemeColors({ id: 'imported-1', name: '自定义', description: '', mode: 'light', baseColors: { ...base } })
+    const second = getColorThemeColors({ id: 'imported-1', name: '自定义', description: '', mode: 'light', baseColors: { ...base } })
+    expect(second).toBe(first)
+
+    const changed = getColorThemeColors({
+      id: 'imported-1',
+      name: '自定义',
+      description: '',
+      mode: 'light',
+      baseColors: { ...base, primary: '#2563eb' },
+    })
+    expect(changed).not.toBe(first)
+  })
 })
 
 describe('normalizeColorThemePreset', () => {

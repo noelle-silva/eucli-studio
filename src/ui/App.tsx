@@ -144,6 +144,16 @@ const EMPTY_SESSION_CONTENT = (
   </Typography>
 )
 
+const EMPTY_RUNNING_SESSIONS: RunningSessionEntry[] = []
+
+function sameStringSet(prev: ReadonlySet<string>, next: ReadonlySet<string>): boolean {
+  if (prev.size !== next.size) return false
+  for (const item of next) {
+    if (!prev.has(item)) return false
+  }
+  return true
+}
+
 export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap; dataDirectory?: AiChatDataDirectory; eucliBoxConnection?: AiChatEucliBoxConnection; windowControls?: AiChatWindowControls; releaseViews: ReleaseCandidatesViews; onReleaseRefresh: (kind?: string) => Promise<void> | void }) {
   const { controller, bootstrap, dataDirectory, eucliBoxConnection, windowControls, releaseViews, onReleaseRefresh } = props
   const s = controller.getState()
@@ -159,7 +169,12 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const domainVersion = useScopedUiVersions(controller, APP_ROOT_REFRESH_SCOPES)
   const runCardsVersion = useScopedUiVersion(controller, refreshScopes.runCards())
 
-  const colorThemePreset = resolveColorThemePreview(data?.settings?.colorTheme, (s.draft as any)?.colorThemeDraft)
+  const colorThemeSource = data?.settings?.colorTheme
+  const colorThemeDraft = (s.draft as any)?.colorThemeDraft
+  const colorThemePreset = React.useMemo(
+    () => resolveColorThemePreview(colorThemeSource, colorThemeDraft),
+    [appDataVersion, settingsVersion, colorThemeSource, colorThemeDraft],
+  )
   const colorThemeColors = React.useMemo(() => getColorThemeColors(colorThemePreset), [colorThemePreset])
   const theme = React.useMemo(() => createStudioMuiTheme(colorThemePreset.mode, colorThemeColors), [colorThemePreset.mode, colorThemeColors])
   const roles = Array.isArray(data?.roles) ? data.roles : []
@@ -591,7 +606,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   // 否则任何一帧陈旧的会话快照都会把位置永久改坏，看起来就是“闪一下又回原地”。
   const effectiveSelection = React.useMemo(
     () => resolveSelection(renderChat, selection),
-    [selection, renderChat, renderChatId, chatAllMessagesRaw.length, Number((renderChat as any)?.updatedAt || 0)],
+    [selection, renderChat, renderChatId, chatAllMessagesRaw, chatAllById],
   )
   const viewFocusMid = effectiveSelection.mid
 
@@ -744,6 +759,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     activeAsyncToolTasks,
     activeAsyncToolTaskRunningCount,
     lastMsgId,
+    liveToolProcessSignature,
   } = useChatMessageView({
     renderChat,
     renderChatId,
@@ -909,17 +925,27 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const activeRoleId = String(activeRole?.id || '')
   // 会话导航统一走 domain：工作区会话按「工作区::角色」复合键取箱，
   // 曾用纯工作区 id 直查取空，导致历史切换按钮恒灰。
-  const chatNav = React.useMemo(() => resolveActiveChatNav({
-    loading: !!s.loading,
-    kind: activeTargetKind,
-    groupId: activeGroupId,
-    workspaceId: activeWorkspaceId,
-    roleId: activeRoleId,
-    data,
-    state: s,
-    activeChat,
-    // 会话列表可能就地排序 / 增删，引用不保证变化；chatList / navigation 版本共同失效。
-  }), [appDataVersion, navigationVersion, activeChatListVersion, activeSessionVersion, s, data, activeTargetKind, activeGroupId, activeWorkspaceId, activeRoleId, activeChat])
+  // 结果按值稳定引用：仅当相邻会话或锁定原因真的变化时才替换对象，避免 TopBarSurface 随列表心跳重渲染。
+  const prevChatNavRef = React.useRef<ReturnType<typeof resolveActiveChatNav> | null>(null)
+  const chatNav = React.useMemo(() => {
+    const next = resolveActiveChatNav({
+      loading: !!s.loading,
+      kind: activeTargetKind,
+      groupId: activeGroupId,
+      workspaceId: activeWorkspaceId,
+      roleId: activeRoleId,
+      data,
+      state: s,
+      activeChat,
+      // 会话列表可能就地排序 / 增删，引用不保证变化；chatList / navigation 版本共同失效。
+    })
+    const prev = prevChatNavRef.current
+    if (prev && prev.olderId === next.olderId && prev.newerId === next.newerId && prev.lockedReason === next.lockedReason) {
+      return prev
+    }
+    prevChatNavRef.current = next
+    return next
+  }, [appDataVersion, navigationVersion, activeChatListVersion, activeSessionVersion, s, data, activeTargetKind, activeGroupId, activeWorkspaceId, activeRoleId, activeChat])
 
   React.useLayoutEffect(() => {
     // 只有聊天页有输入区；离开聊天页时清掉偏移，让通知回到默认位置。
@@ -964,10 +990,12 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
 
   // 消息区跟底：判定与吸附走通用内核，写入时机仍由消息变化 / 流式范围刷新驱动。
   // 会话页换人时用 viewportKey 重挂监听，避免还盯着上一页的滚动节点。
+  // App 根不消费 following 状态渲染界面：关闭 React state 同步，滚动不触发整页重渲染。
   const stickFollow = useStickFollow({
     scrollRef: chatRootRef,
     enabled: page === 'chat' && pageVisible,
     viewportKey: sessionPageKey,
+    trackFollowingState: false,
   })
   stickFollowRef.current = stickFollow
   const {
@@ -1167,19 +1195,28 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const activeRunningSessionKey = runningSessionKey(activeTargetKind, activeChatTargetId, activeChatId)
 
   // 工作桌面条目看运行态：从同一份运行会话清单折出会话标识集合，不另建来源。
-  const runningDeskChatIds = React.useMemo(
-    () => new Set(runningSessions.map((it) => String(it.sessionId || '')).filter(Boolean)),
-    [runningSessions],
-  )
+  // 集合内容未变时复用旧 Set 引用，避免 SidebarBPanel 随列表心跳重渲染。
+  const prevRunningDeskChatIdsRef = React.useRef<Set<string>>(new Set())
+  const runningDeskChatIds = React.useMemo(() => {
+    const next = new Set(runningSessions.map((it) => String(it.sessionId || '')).filter(Boolean))
+    if (sameStringSet(prevRunningDeskChatIdsRef.current, next)) return prevRunningDeskChatIdsRef.current
+    prevRunningDeskChatIdsRef.current = next
+    return next
+  }, [runningSessions])
 
   // 桌面行尾黄点：运行卡停在「等待确认」的会话。这批键与会话运行通知同一把
   // （targetKind:targetId:chatId），桌面条目算出来的键可以直接比。
-  const waitingConfirmationSessionKeys = React.useMemo(
-    () => new Set(runningSessions.filter((it) => it.statusKey === 'waiting_confirmation').map((it) => it.key)),
-    [runningSessions],
-  )
+  const prevWaitingConfirmationKeysRef = React.useRef<Set<string>>(new Set())
+  const waitingConfirmationSessionKeys = React.useMemo(() => {
+    const next = new Set(runningSessions.filter((it) => it.statusKey === 'waiting_confirmation').map((it) => it.key))
+    if (sameStringSet(prevWaitingConfirmationKeysRef.current, next)) return prevWaitingConfirmationKeysRef.current
+    prevWaitingConfirmationKeysRef.current = next
+    return next
+  }, [runningSessions])
 
   // 稳定 handler：所有内联箭头只在这里创建一次，Surface 的 memo 才能真正生效。
+  const onOpenFavorites = useEvent(() => setFavoritesOpen(true))
+  const onCloseFavorites = useEvent(() => setFavoritesOpen(false))
   const onOpenRunningSessions = useEvent(() => setRunningSessionsOpen(true))
   const onCloseRunningSessions = useEvent(() => setRunningSessionsOpen(false))
   // 新建会话：按住 Ctrl / Cmd 时，同时在桌面挂一条内存临时条目（后端还不知道这条会话）。
@@ -1214,7 +1251,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     canCreateChat,
     treeOpen,
     chatNav,
-    onOpenFavorites: () => setFavoritesOpen(true),
+    onOpenFavorites,
     onOpenRunningSessions,
     onCreateChat,
     onToggleTree,
@@ -1225,6 +1262,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     canCreateChat,
     treeOpen,
     chatNav,
+    onOpenFavorites,
     onOpenRunningSessions,
     onCreateChat,
     onToggleTree,
@@ -1574,6 +1612,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     ],
   )
 
+  const hasActiveChat = !!activeChat
   const composerProps = React.useMemo(() => ({
     controller,
     loading: !!s.loading,
@@ -1631,7 +1670,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     openAsyncToolTasks,
     activeStreamOn,
     chatSettingsStreamSaving,
-    activeChat,
+    hasActiveChat,
     onSend,
     onStop,
     onPaste,
@@ -1692,7 +1731,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     openAsyncToolTasks,
     activeStreamOn,
     chatSettingsStreamSaving,
-    activeChat,
+    hasActiveChat,
     onSend,
     onStop,
     onPaste,
@@ -1718,6 +1757,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     userMessageCollapseLines,
     reasoningDisplayMode,
     reasoningRenderEnabled,
+    liveToolProcessSignature,
     workProcessDisplayEnabled,
     workProcessDisplayMode,
     workProcessInnerScrollEnabled,
@@ -1758,6 +1798,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     userMessageCollapseLines,
     reasoningDisplayMode,
     reasoningRenderEnabled,
+    liveToolProcessSignature,
     workProcessDisplayEnabled,
     workProcessDisplayMode,
     workProcessInnerScrollEnabled,
@@ -1795,12 +1836,13 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     paddingBottom: `calc(${Math.max(0, composerHeight)}px + 24px)`,
   }), [treeOpen, effectiveTreeView, treePanelW, transparentChatBg, composerHeight])
 
+  const hasRenderMessages = chatAllMessagesRaw.length > 0
   const sessionPage = React.useMemo(
     () => (sessionPageKey ? (
       <SessionMessagePage
         sessionKey={sessionPageKey}
         messages={renderMessages}
-        hasMessages={!!renderChat && Array.isArray(renderChat.messages) && renderChat.messages.length > 0}
+        hasMessages={hasRenderMessages}
         activeRunTailPendingMessage={activeRunTailPendingMessage}
         layoutSignature={messageLayoutSignature}
         messageOffscreenEnabled={messageOffscreenSkipEnabled}
@@ -1815,7 +1857,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     [
       sessionPageKey,
       renderMessages,
-      renderChat,
+      hasRenderMessages,
       activeRunTailPendingMessage,
       messageLayoutSignature,
       messageOffscreenSkipEnabled,
@@ -2202,9 +2244,9 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
 
   const overlayFavorites = React.useMemo(() => ({
     open: favoritesOpen,
-    onClose: () => setFavoritesOpen(false),
+    onClose: onCloseFavorites,
     ...favoriteFoldersPanel,
-  }), [favoritesOpen, favoriteFoldersPanel])
+  }), [favoritesOpen, onCloseFavorites, favoriteFoldersPanel])
 
   const overlayContextMenus = React.useMemo(() => ({
     controller,
@@ -2332,10 +2374,12 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     isSendingThisChat,
   ])
 
+  // 运行会话弹窗关闭时不把新数组引用透传给 OverlaySurface，避免流式/列表更新惊动全部弹层。
+  const runningSessionsForOverlay = runningSessionsOpen ? runningSessions : EMPTY_RUNNING_SESSIONS
   const overlayRunningSessions = React.useMemo(() => ({
     controller,
     open: runningSessionsOpen,
-    entries: runningSessions,
+    entries: runningSessionsForOverlay,
     activeKey: activeRunningSessionKey,
     onClose: onCloseRunningSessions,
     onOpen: openRunningSession,
@@ -2344,7 +2388,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   }), [
     controller,
     runningSessionsOpen,
-    runningSessions,
+    runningSessionsForOverlay,
     activeRunningSessionKey,
     onCloseRunningSessions,
     openRunningSession,

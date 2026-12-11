@@ -27,8 +27,11 @@ export function useStickFollow(options: {
   enabled: boolean
   // 滚动节点换人时（切会话、折叠区重建）用它重挂监听；值只要在换节点时变即可。
   viewportKey?: unknown
+  // 是否把 following 同步进 React state：不需要根据 following 渲染 UI 的根组件（如 App）
+  // 关闭后只维护 ref，避免用户滚动消息区时触发整棵应用根重渲染。
+  trackFollowingState?: boolean
 }): StickFollow {
-  const { scrollRef, enabled, viewportKey } = options
+  const { scrollRef, enabled, viewportKey, trackFollowingState = true } = options
   const followingRef = React.useRef(true)
   // 上一次认定过的几何：判定「scrollTop 有没有被用户往上带走」的基准。
   const geometryRef = React.useRef<ScrollGeometry | null>(null)
@@ -37,22 +40,28 @@ export function useStickFollow(options: {
   const frameRef = React.useRef(0)
   const enabledRef = React.useRef(enabled)
   enabledRef.current = enabled
+  const trackStateRef = React.useRef(trackFollowingState)
+  trackStateRef.current = trackFollowingState
   const [following, setFollowingState] = React.useState(true)
 
   // 贴到底并记下这一笔写入后的几何，让随后派发的那次滚动事件认出「这是我们自己写的」。
+  // 先读 scrollHeight / clientHeight 再写 scrollTop（纯读后写），避免写后再读触发二次强制排版。
   const pinToBottom = React.useCallback(() => {
     const el = scrollRef.current
     if (!el) return
-    el.scrollTop = el.scrollHeight
-    const settled = readGeometry(el)
+    const scrollHeight = el.scrollHeight
+    const clientHeight = el.clientHeight
+    const targetTop = Math.max(0, scrollHeight - clientHeight)
+    el.scrollTop = targetTop
+    const settled: ScrollGeometry = { scrollTop: targetTop, scrollHeight, clientHeight }
     geometryRef.current = settled
-    pinnedTopRef.current = settled.scrollTop
+    pinnedTopRef.current = targetTop
   }, [scrollRef])
 
   const setFollowing = React.useCallback((next: boolean) => {
     if (followingRef.current === next) return
     followingRef.current = next
-    setFollowingState(next)
+    if (trackStateRef.current) setFollowingState(next)
   }, [])
 
   const cancelPin = React.useCallback(() => {
@@ -65,16 +74,17 @@ export function useStickFollow(options: {
     if (!enabledRef.current || !followingRef.current || frameRef.current) return
     const el = scrollRef.current
     if (!el) return
-    // 排队那一刻视口停在哪：执行前若被滚轮或平滑推进器动过，这一帧就整帧让出去。
-    // 内容增长不会移动 scrollTop，所以正常的贴底写入不受影响。
-    const topAtSchedule = el.scrollTop
+    // 不在排队阶段（可能位于 useLayoutEffect 提交期）同步读 el.scrollTop，
+    // 改用上一次观测到的基准几何，避免提交后立即强制排版。
+    // 内容增长不会减小 scrollTop；若执行前用户把视口往上带走，这一帧整帧让出去。
+    const expectedTop = geometryRef.current?.scrollTop ?? null
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = 0
       if (!enabledRef.current || !followingRef.current) return
       const node = scrollRef.current
       if (!node) return
-      // 排队期间用户滚了一下：哪怕滚动事件还没派发，也绝不把这一下吞掉。
-      if (Math.abs(node.scrollTop - topAtSchedule) > 1) return
+      // 排队期间用户往上滚了一下：哪怕滚动事件还没派发，也绝不把这一下吞掉。
+      if (expectedTop !== null && node.scrollTop < expectedTop - 1) return
       pinToBottom()
     })
   }, [pinToBottom])
@@ -82,7 +92,7 @@ export function useStickFollow(options: {
   const scrollToBottom = React.useCallback(() => {
     if (!enabledRef.current) return
     followingRef.current = true
-    setFollowingState(true)
+    if (trackStateRef.current) setFollowingState(true)
     pinToBottom()
   }, [pinToBottom])
 

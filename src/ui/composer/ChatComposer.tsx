@@ -87,7 +87,7 @@ export function ChatComposer(props: {
   openAsyncToolTasks: (anchor: HTMLElement | null) => void
   activeStreamOn: boolean
   chatSettingsStreamSaving: boolean
-  activeChat: any
+  hasActiveChat: boolean
   onSend: () => void
   onStop: () => void
   onPaste: (e: React.ClipboardEvent) => void
@@ -149,7 +149,7 @@ export function ChatComposer(props: {
     openAsyncToolTasks,
     activeStreamOn,
     chatSettingsStreamSaving,
-    activeChat,
+    hasActiveChat,
     onSend,
     onStop,
     onPaste,
@@ -225,7 +225,7 @@ export function ChatComposer(props: {
       buildComposerToolEntries({
         loading: !!loading,
         activeRole,
-        activeChat,
+        hasActiveChat,
         activeTargetKind,
         roleSessionControlsEnabled,
         openImagePicker,
@@ -266,7 +266,7 @@ export function ChatComposer(props: {
       controller,
       loading,
       activeRole,
-      activeChat,
+      hasActiveChat,
       activeTargetKind,
       roleSessionControlsEnabled,
       openImagePicker,

@@ -272,6 +272,11 @@ function shapeFlag(value: unknown): string {
 export function chatMetaShapeKey(meta: unknown): string {
   const obj = meta && typeof meta === 'object' ? (meta as any) : null
   if (!obj) return ''
+  // running / idle 期间 runStatusChangedAt 由 chatSessionRunSummaryFromChat 回退到 chat.updatedAt；
+  // 只有终态（completed / interrupted）的收口时间才用于区分连续两轮完成通知，
+  // 非终态不纳入结构签名，防止每次写盘推进 updatedAt 都触发虚假 chatList 广播。
+  const runStatus = shapeText(obj.runStatus)
+  const terminalChangedAt = runStatus === 'completed' || runStatus === 'interrupted' ? obj.runStatusChangedAt : 0
   return [
     shapeText(obj.id),
     shapeText(obj.title),
@@ -279,8 +284,8 @@ export function chatMetaShapeKey(meta: unknown): string {
     shapeText(obj.lastMessagePreview),
     shapeNumber(obj.messageCount),
     shapeFlag(obj.hasPending),
-    shapeText(obj.runStatus),
-    shapeNumber(obj.runStatusChangedAt),
+    runStatus,
+    shapeNumber(terminalChangedAt),
     shapeNumber(obj.listAnchorAt),
     shapeNumber(obj.contextTokens),
     shapeFlag(obj.partial),

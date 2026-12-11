@@ -15,7 +15,7 @@ function clampNum(n: number, min: number, max: number) {
   return x
 }
 
-export function ImageDialog(props: { open: boolean; controller: any; viewer: any }) {
+export const ImageDialog = React.memo(function ImageDialog(props: { open: boolean; controller: any; viewer: any }) {
   const { open, controller, viewer } = props
   const items = Array.isArray(viewer?.items) ? viewer.items : []
   const len = items.length
@@ -372,5 +372,5 @@ export function ImageDialog(props: { open: boolean; controller: any; viewer: any
       </Box>
     </DependableDialog>
   )
-}
+}, (prev, next) => !prev.open && !next.open)
 

@@ -44,9 +44,10 @@ export function useCustomScrollbar(options: {
   contentRef?: React.RefObject<HTMLElement | null>
   containerRef?: React.RefObject<HTMLElement | null>
   axis?: 'both' | 'y'
+  enabled?: boolean
   onScrollPositionChange?: (el: HTMLDivElement) => void
 }) {
-  const { scrollRef, contentRef, containerRef, axis = 'both', onScrollPositionChange } = options
+  const { scrollRef, contentRef, containerRef, axis = 'both', enabled = true, onScrollPositionChange } = options
   const dragRef = React.useRef<DragState | null>(null)
   const [dragging, setDragging] = React.useState(false)
   const [metrics, setMetrics] = React.useState<CustomScrollMetrics>(EMPTY_METRICS)
@@ -85,6 +86,7 @@ export function useCustomScrollbar(options: {
   }, [updateMetrics])
 
   React.useLayoutEffect(() => {
+    if (!enabled) return
     const el = scrollRef.current
     if (!el) return
     const content = contentRef?.current
@@ -102,7 +104,7 @@ export function useCustomScrollbar(options: {
         measureFrameRef.current = 0
       }
     }
-  }, [scheduleMeasure, updateMetrics, scrollRef, contentRef])
+  }, [enabled, scheduleMeasure, updateMetrics, scrollRef, contentRef])
 
   const onPointerMove = React.useCallback((event: PointerEvent) => {
     const drag = dragRef.current

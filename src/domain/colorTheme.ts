@@ -122,9 +122,28 @@ export type ColorThemePreset = {
   baseColors: BaseColors // 必需：所有预设只存基础色
 }
 
-/** 获取主题的完整颜色（从基础色实时派生） */
+const COLOR_THEME_COLORS_CACHE_LIMIT = 32
+const colorThemeColorsCache = new Map<string, ColorThemeColors>()
+
+/** 主题颜色的纯值签名：只包含影响派生的 mode 与 10 个基础色。 */
+export function colorThemeColorsSignature(preset: Pick<ColorThemePreset, 'mode' | 'baseColors'>): string {
+  const parts: string[] = [preset.mode]
+  for (const key of BASE_COLOR_KEYS) parts.push(preset.baseColors[key])
+  return parts.join('\u0000')
+}
+
+/** 获取主题的完整颜色（从基础色实时派生，相同输入复用同一结果引用以稳定 ThemeProvider）。 */
 export function getColorThemeColors(preset: ColorThemePreset): ColorThemeColors {
-  return deriveFullColorTheme(preset.baseColors, preset.mode)
+  const key = colorThemeColorsSignature(preset)
+  const cached = colorThemeColorsCache.get(key)
+  if (cached) return cached
+  const derived = deriveFullColorTheme(preset.baseColors, preset.mode)
+  if (colorThemeColorsCache.size >= COLOR_THEME_COLORS_CACHE_LIMIT) {
+    const oldest = colorThemeColorsCache.keys().next().value
+    if (typeof oldest === 'string') colorThemeColorsCache.delete(oldest)
+  }
+  colorThemeColorsCache.set(key, derived)
+  return derived
 }
 
 export type ColorThemeSettings = {
@@ -336,7 +355,11 @@ export function listColorThemePresets(settings: unknown) {
 
 export function resolveColorThemePreset(settings: unknown): ColorThemePreset {
   const normalized = normalizeColorThemeSettings(settings)
-  return listColorThemePresets(normalized).find((preset) => preset.id === normalized.activePresetId) || COLOR_THEME_BUILTIN_PRESETS[0]
+  return (
+    COLOR_THEME_BUILTIN_PRESETS.find((preset) => preset.id === normalized.activePresetId) ||
+    normalized.importedPresets.find((preset) => preset.id === normalized.activePresetId) ||
+    COLOR_THEME_BUILTIN_PRESETS[0]
+  )
 }
 
 export function parseColorThemePresetImport(jsonText: string, idFactory: () => string): ColorThemePreset[] {

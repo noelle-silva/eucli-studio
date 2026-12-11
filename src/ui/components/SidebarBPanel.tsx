@@ -79,7 +79,7 @@ export type SidebarBPanelProps = {
   onDeskEntryContextMenu: (event: React.MouseEvent, entry: DeskEntry) => void
 }
 
-export function SidebarBPanel(props: SidebarBPanelProps) {
+export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPanelProps) {
   const {
     side,
     width,
@@ -275,4 +275,4 @@ export function SidebarBPanel(props: SidebarBPanelProps) {
       )}
     </SidebarFrame>
   )
-}
+})

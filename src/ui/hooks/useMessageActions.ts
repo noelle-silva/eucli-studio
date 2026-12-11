@@ -40,6 +40,7 @@ export function useMessageActions(deps: {
     renderChatId,
     activeSessionRunCards,
     activeSessionRunCardsKey,
+    chatAllById,
     onBranchSiblingSelected,
     setBranchNav,
     pauseFollow,
@@ -83,7 +84,7 @@ export function useMessageActions(deps: {
 
   const messageMutationGuard = React.useMemo(
     () => createMessageMutationGuard(renderChat, { activeRunCards: activeSessionRunCards }),
-    [renderChat, renderChatId, Number((renderChat as any)?.updatedAt || 0), activeSessionRunCardsKey],
+    [renderChat, renderChatId, chatAllById, activeSessionRunCardsKey],
   )
   const messageMutationBlocked = useEvent((mid: any, operation: MessageMutationOperation = 'edit') => {
     if (loading) return true

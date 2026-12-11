@@ -1,11 +1,12 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { BenchTheme } from './theme'
-import { runAll } from './runBench'
-import type { BenchResults } from './types'
+import { runAll, runStreamingOnly } from './runBench'
+import type { BenchResults, StreamingThemeResult } from './types'
 
 type BenchApi = {
   runAll: () => Promise<BenchResults>
+  runStreamingOnly: () => Promise<{ meta: BenchResults['meta']; streaming: StreamingThemeResult[] }>
 }
 
 declare global {
@@ -29,7 +30,7 @@ function boot() {
     )
   })
 
-  window.__BENCH__ = { runAll }
+  window.__BENCH__ = { runAll, runStreamingOnly }
   window.__BENCH_READY__ = true
 }
 

@@ -21,6 +21,33 @@ function messageIdOf(message: any): string {
 // 临时遮罩不得改写后台事实里的身份、顺序与父子拓扑。
 const RUNTIME_OVERLAY_TOPOLOGY_FIELDS = new Set(['id', 'parentMid', 'branchId', 'createdAt'])
 
+// 值等价判定：后台快照重载时，历史消息若与本地已归一化对象完全等价，
+// 复用本地对象引用即可保持 100% 后台事实语义，同时避免整列 MessageRow 击穿 React.memo。
+function isDeepEqualFactValue(left: unknown, right: unknown, depth = 0): boolean {
+  if (Object.is(left, right)) return true
+  if (depth > 16) return false
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right)) return false
+    if (left.length !== right.length) return false
+    for (let i = 0; i < left.length; i += 1) {
+      if (!isDeepEqualFactValue(left[i], right[i], depth + 1)) return false
+    }
+    return true
+  }
+  const leftKeys = Object.keys(left as Record<string, unknown>)
+  const rightKeys = Object.keys(right as Record<string, unknown>)
+  if (leftKeys.length !== rightKeys.length) return false
+  const leftObj = left as Record<string, unknown>
+  const rightObj = right as Record<string, unknown>
+  for (let i = 0; i < leftKeys.length; i += 1) {
+    const key = leftKeys[i]
+    if (!Object.prototype.hasOwnProperty.call(rightObj, key)) return false
+    if (!isDeepEqualFactValue(leftObj[key], rightObj[key], depth + 1)) return false
+  }
+  return true
+}
+
 // applyRuntimeMessageOverlay 把在途临时状态叠到后台消息之上：
 // 显示字段取本地在途值，身份 / 顺序 / 拓扑仍取后台快照。
 function applyRuntimeMessageOverlay(serverMessage: any, localMessage: any): any {
@@ -30,7 +57,8 @@ function applyRuntimeMessageOverlay(serverMessage: any, localMessage: any): any 
     if (RUNTIME_OVERLAY_TOPOLOGY_FIELDS.has(key)) continue
     out[key] = source[key]
   }
-  return out
+  // 叠加后的事实与本地在途对象完全等价时直接复用本地引用，避免无意义的列表重渲染。
+  return isDeepEqualFactValue(out, localMessage) ? localMessage : out
 }
 
 // shouldPreserveRuntimeOnlyMessage 判断一条本地消息能否作为临时遮罩补入视图。
@@ -55,7 +83,9 @@ export function resolveChatMessageFact(input: ChatMessageFactInput): any {
   const localMessage = input.localMessage
   if (!localMessage) return serverMessage
   if (!serverMessage) return localMessage
-  if (!isRuntimeMessageInFlight(localMessage)) return serverMessage
+  if (!isRuntimeMessageInFlight(localMessage)) {
+    return isDeepEqualFactValue(localMessage, serverMessage) ? localMessage : serverMessage
+  }
   return applyRuntimeMessageOverlay(serverMessage, localMessage)
 }
 
@@ -91,6 +121,9 @@ export function resolveChatMessageCollectionFact(input: ChatMessageCollectionFac
     if (!shouldPreserveRuntimeOnlyMessage(localMessage)) continue
     merged.push(localMessage)
     ids.add(id)
+  }
+  if (merged.length === localMessages.length && merged.every((item, index) => item === localMessages[index])) {
+    return localMessages
   }
   return merged
 }

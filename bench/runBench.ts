@@ -6,7 +6,8 @@ import { measureReactBatch, measureReactSingle, warmUpReact } from './reactBench
 import { measureScroll } from './scrollBench'
 import { measureStagedOpen } from './sessionBench'
 import { clearStage } from './stage'
-import type { BenchResults, BatchRow, SingleRow } from './types'
+import { measureStreamingStutter } from './streamingBench'
+import type { BenchResults, BatchRow, SingleRow, StreamingThemeResult } from './types'
 
 const BATCH_SIZES = [5, 10, 20, 40, 80, 160, 320, 400]
 
@@ -73,6 +74,9 @@ export async function runAll(): Promise<BenchResults> {
   const scroll = await measureScroll(engine)
 
   clearStage()
+  const streaming = await measureStreamingStutter(engine)
+
+  clearStage()
 
   return {
     meta: {
@@ -87,5 +91,27 @@ export async function runAll(): Promise<BenchResults> {
     workerScreen,
     staged,
     scroll,
+    streaming,
+  }
+}
+
+export async function runStreamingOnly(): Promise<{
+  meta: BenchResults['meta']
+  streaming: StreamingThemeResult[]
+}> {
+  const startedAt = new Date().toISOString()
+  const engine = createUnifiedAssistantRenderEngine(createBenchCapabilities())
+  await engine.ensureRenderer()
+  clearStage()
+  const streaming = await measureStreamingStutter(engine)
+  clearStage()
+  return {
+    meta: {
+      userAgent: navigator.userAgent,
+      hardwareConcurrency: navigator.hardwareConcurrency || 0,
+      startedAt,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+    },
+    streaming,
   }
 }

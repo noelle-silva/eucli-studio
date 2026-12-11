@@ -65,7 +65,7 @@ const baseProps = {
   openAsyncToolTasks: () => {},
   activeStreamOn: false,
   chatSettingsStreamSaving: false,
-  activeChat: { id: 'chat-1' },
+  hasActiveChat: true,
   onSend: () => {},
   onStop: () => {},
   onPaste: () => {},
