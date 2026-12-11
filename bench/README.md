@@ -115,4 +115,4 @@ bench/
 - 滚动帧率受无头浏览器合成器与机器负载影响，适合横向比较，不宜当作绝对设备性能。
 - `--headless=new` 下字体、GPU 与真实桌面窗口仍有差异。
 
-<!-- edm-dep: bench/run-bench.mjs @ 19f765f81e84 -->
+<!-- edm-dep: bench/run-bench.mjs @ bde0a151e3a7 -->
