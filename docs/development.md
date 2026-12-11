@@ -75,5 +75,5 @@ eucli-run run eucli-studio verify-all     # 整仓完整验收
 两档互补：轻量档覆盖高频界面回归，完整档覆盖桌面外壳与真机协议接入。
 
 <!-- edm-dep: eucli-run.json @ 678777059a3c -->
-<!-- edm-dep: package.json @ f9cf8e37905f -->
+<!-- edm-dep: package.json @ 2957cc6d3ca4 -->
 <!-- edm-dep: fw-app.json @ 5a4ff2b1a44b -->
