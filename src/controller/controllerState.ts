@@ -2,6 +2,7 @@ import { defaultConversationImageConfigState } from './conversationImageConfig'
 import { defaultModelGroupsState } from './modelGroups'
 import { defaultModelRequestConfigState } from './modelRequestConfig'
 import { defaultRequestRecordsState } from './requestRecords'
+import { defaultRelaySettingsState } from './relaySettingsController'
 import { defaultToolAutoAsyncConfigState } from './toolAutoAsyncConfig'
 import { defaultToolWorkDirectoryState } from './toolWorkDirectory'
 import { emptyRoleToolPolicy } from '../domain/toolPolicy'
@@ -30,6 +31,7 @@ export function createInitialControllerState() {
     conversationImageConfig: defaultConversationImageConfigState(),
     toolAutoAsyncConfig: defaultToolAutoAsyncConfigState(),
     requestRecords: defaultRequestRecordsState(),
+    relaySettings: defaultRelaySettingsState(),
     chatSettings: { savingByTarget: {} as Record<string, any> },
     pendingChat: null as any,
     pendingGroupChat: null as any,

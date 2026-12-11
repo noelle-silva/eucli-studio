@@ -20,6 +20,7 @@ export type SettingsTabValue =
   | 'stickers'
   | 'commandSystem'
   | 'access'
+  | 'apiRelay'
   | 'requestRecords'
   | 'data'
 
@@ -42,6 +43,7 @@ export const SETTINGS_NAVIGATION_VALUES: readonly SettingsTabValue[] = [
   'stickers',
   'commandSystem',
   'access',
+  'apiRelay',
   'requestRecords',
   'data',
 ]

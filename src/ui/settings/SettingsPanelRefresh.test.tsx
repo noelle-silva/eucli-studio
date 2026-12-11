@@ -53,6 +53,7 @@ function createBaseState() {
     conversationImageConfig: null,
     requestRecords: null,
     accessSettings: null,
+    relaySettings: null,
     hookPrompts: { loading: false, error: '', library: { presets: [] } },
     placeholders: { loading: false, error: '', library: { placeholders: [], folders: [] }, preview: { text: '', problems: [] }, problems: [], dependencyTree: { name: '' } },
     systemPlugins: { loading: false, error: '', items: [], selectedPluginId: '', selectedPlugin: null, availableInterfaces: [] },

@@ -3,6 +3,7 @@ import { Typography } from '@mui/material'
 import { TOPBAR_H } from '../appConstants'
 import { SETTINGS_PAGE_CHROME_REFRESH_SCOPES } from '../../domain/settingsRefreshScopes'
 import { useScopedUiVersions } from '../hooks/useScopedUiVersion'
+import { useEvent } from '../hooks/useEvent'
 import { SettingsPageLayout, type SettingsPanelEntry } from './SettingsPageLayout'
 import { SettingsPanelHost } from './SettingsPanelHost'
 import { readSettingsPanelState, type SettingsPanelState } from './settingsPanelState'
@@ -24,6 +25,7 @@ import { PlaceholderSettingsPanel } from './PlaceholderSettingsPanel'
 import { SystemPluginSettingsPanel } from './SystemPluginSettingsPanel'
 import { EbSettingsPanel, type AiChatEucliBoxConnection } from './EbSettingsPanel'
 import { AccessSettingsPanel } from './AccessSettingsPanel'
+import { ApiRelaySettingsPanel } from './ApiRelaySettingsPanel'
 import { ProvidersSettingsPanel } from './ProvidersSettingsPanel'
 import { RequestRecordsSettingsPanel } from './RequestRecordsSettingsPanel'
 import { isTransparentChatBg } from '../../domain/wallpaper'
@@ -55,6 +57,15 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
 
   const navItems = React.useMemo(() => mergeSettingsNavigationItems(settingsNavOrder), [settingsNavOrder])
   const activeTab = React.useMemo(() => resolveSettingsTab(tab, navItems), [tab, navItems])
+
+  const handleTabChange = useEvent((nextTab: SettingsTabValue) => {
+    onTabChange(nextTab)
+    if (nextTab === 'apiRelay') {
+      controller?.actions?.refreshAccessPorts?.(true)
+      controller?.actions?.refreshRelayKeys?.(true)
+      controller?.actions?.refreshModelGroups?.(false)
+    }
+  })
 
   // 全量在场：设置页打开时所有分类面板一次挂载、常驻保留（切换只隐藏不卸载），滚动位置与内部草稿不丢。
   // 每个面板包一层 SettingsPanelHost：只有该分类声明的地址变化时，对应面板才会重渲染。
@@ -103,6 +114,17 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     if (value === 'commandSystem') return null
     if (value === 'eb') return <EbSettingsPanel bootstrap={bootstrap} connection={eucliBoxConnection} />
     if (value === 'access') return <AccessSettingsPanel controller={controller} section={state.accessSettings} />
+    if (value === 'apiRelay') return (
+      <ApiRelaySettingsPanel
+        controller={controller}
+        relaySettings={state.relaySettings}
+        accessSettings={state.accessSettings}
+        providers={state.providers}
+        modelGroupItems={state.modelGroupItems}
+        eucliBoxUrl={bootstrap?.eucliBoxUrl}
+        onOpenAccessSettings={() => handleTabChange('access')}
+      />
+    )
     if (value === 'requestRecords') return <RequestRecordsSettingsPanel controller={controller} active={activeTab === 'requestRecords'} loading={state.loading} requestRecords={state.requestRecords} requestRecordViewOptions={state.requestRecordViewOptions} />
     if (value === 'stickers') return <StickersSettingsPanel controller={controller} loading={state.loading} data={state.data} />
     if (value === 'services') return <AiServicesSettingsPanel controller={controller} loading={state.loading} data={state.data} providers={state.providers} modelGroups={state.modelGroups} />
@@ -124,7 +146,7 @@ export function PluginSettingsPage(props: PluginSettingsPageProps) {
     <SettingsPageLayout
       topbarHeight={TOPBAR_H}
       value={activeTab}
-      onChange={onTabChange}
+      onChange={handleTabChange}
       navOrder={settingsNavOrder}
       onNavOrderChange={(order) => controller.actions.setSettingsNavOrder?.(order)}
       transparentBackground={transparentChatBg}
