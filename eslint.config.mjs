@@ -1,11 +1,13 @@
 // eucli-studio 的 ESLint v9 Flat Config。
 //
-// 三条核心治理规则在此硬化为门禁：
+// 四条核心治理规则在此硬化为门禁：
 //   1. 受控 Tauri 适配隔离：只有 src/studio/aiChatAppHost.ts、src/studio/App.tsx、
 //      src/externalLinkGuard.ts 可以导入 @tauri-apps/*；
 //   2. 禁止新增 useEffect 与原生命令式定时器：存量历史调用按精确文件清单登记，
 //      清单外的任何文件一写就报错；
-//   3. 通用质量基线：@eslint/js 与 typescript-eslint 推荐集 + no-empty + no-unused-vars。
+//   3. 通用质量基线：@eslint/js 与 typescript-eslint 推荐集 + no-empty + no-unused-vars；
+//   4. 流式防卡顿静态门禁：禁止把 updatedAt 塞进 useMemo 依赖数组、禁止在 useMemo
+//      外裸调主题解析/MUI Theme 构造、禁止向 ComposerSurface / ChatComposer 传 activeChat。
 //
 // 历史存量清单由 TypeScript AST 对 src/ 非测试源码精确扫描生成（2026-12-10），
 // 禁止用目录通配符扩大豁免。清理某个文件后必须从清单中删除，并由
@@ -34,6 +36,15 @@ const USE_EFFECT_CALL_MESSAGE =
 
 const TIMER_CALL_MESSAGE =
   '禁止直接调用 setTimeout / setInterval / requestAnimationFrame / requestIdleCallback：请改用事件驱动、状态流转或受控底层调度封装'
+
+const UPDATED_AT_IN_USE_MEMO_MESSAGE =
+  '禁止在 useMemo 依赖数组里引用 updatedAt：流式时间戳推进会击穿下游 memo 边界，请改用结构集合或稳定版本键'
+
+const THEME_CALL_OUTSIDE_MEMO_MESSAGE =
+  '禁止在 useMemo 之外裸调 resolveColorThemePreview / getColorThemeColors / createStudioMuiTheme：自定义主题会在每次渲染重建 ThemeProvider 与 GlobalStyles'
+
+const COMPOSER_ACTIVE_CHAT_PROP_MESSAGE =
+  '禁止向 ComposerSurface / ChatComposer 传递易变对象 activeChat：请改传原始布尔 hasActiveChat'
 
 // 规则 1：受控 Tauri 适配隔离。
 const tauriImportRestriction = [
@@ -82,6 +93,32 @@ const useEffectSyntaxRestriction = [
   {
     selector: 'CallExpression[callee.property.name="useEffect"]',
     message: USE_EFFECT_CALL_MESSAGE,
+  },
+]
+
+// 规则 4：流式防卡顿门禁（对所有非测试源码零豁免生效，含历史白名单文件）。
+const streamingStutterSyntaxRestriction = [
+  {
+    selector: 'CallExpression[callee.name="useMemo"] > ArrayExpression Identifier[name="updatedAt"]',
+    message: UPDATED_AT_IN_USE_MEMO_MESSAGE,
+  },
+  {
+    selector: 'CallExpression[callee.property.name="useMemo"] > ArrayExpression Identifier[name="updatedAt"]',
+    message: UPDATED_AT_IN_USE_MEMO_MESSAGE,
+  },
+  {
+    selector:
+      'CallExpression[callee.name=/^(resolveColorThemePreview|getColorThemeColors|createStudioMuiTheme)$/]:not(CallExpression[callee.name="useMemo"] *):not(CallExpression[callee.property.name="useMemo"] *)',
+    message: THEME_CALL_OUTSIDE_MEMO_MESSAGE,
+  },
+  {
+    selector:
+      'CallExpression[callee.property.name=/^(resolveColorThemePreview|getColorThemeColors|createStudioMuiTheme)$/]:not(CallExpression[callee.name="useMemo"] *):not(CallExpression[callee.property.name="useMemo"] *)',
+    message: THEME_CALL_OUTSIDE_MEMO_MESSAGE,
+  },
+  {
+    selector: 'JSXOpeningElement[name.name=/^(ComposerSurface|ChatComposer)$/] > JSXAttribute[name.name="activeChat"]',
+    message: COMPOSER_ACTIVE_CHAT_PROP_MESSAGE,
   },
 ]
 
@@ -250,36 +287,41 @@ export default tseslint.config(
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
-  // 未登记在历史清单中的文件：三条治理规则全部硬拦截。
+  // 未登记在历史清单中的文件：全部治理规则硬拦截。
   {
     files: SOURCE_FILES,
     ignores: [...TEST_FILES, ...USE_EFFECT_HISTORY_FILES, ...TIMER_HISTORY_FILES],
     rules: {
       'no-restricted-imports': tauriImportRestriction,
-      'no-restricted-syntax': [...useEffectSyntaxRestriction, ...timerSyntaxRestriction],
+      'no-restricted-syntax': [
+        ...useEffectSyntaxRestriction,
+        ...timerSyntaxRestriction.slice(1),
+        ...streamingStutterSyntaxRestriction,
+      ],
     },
   },
-  // 只有 useEffect 历史：useEffect 放行，定时器与 Tauri 隔离继续硬拦截。
+  // 只有 useEffect 历史：useEffect 放行，定时器、Tauri 隔离与流式防卡顿继续硬拦截。
   {
     files: ONLY_USE_EFFECT_HISTORY_FILES,
     rules: {
       'no-restricted-imports': tauriImportRestriction,
-      'no-restricted-syntax': timerSyntaxRestriction,
+      'no-restricted-syntax': [...timerSyntaxRestriction, ...streamingStutterSyntaxRestriction],
     },
   },
-  // 只有定时器历史：定时器放行，useEffect 与 Tauri 隔离继续硬拦截。
+  // 只有定时器历史：定时器放行，useEffect、Tauri 隔离与流式防卡顿继续硬拦截。
   {
     files: ONLY_TIMER_HISTORY_FILES,
     rules: {
       'no-restricted-imports': tauriImportRestriction,
-      'no-restricted-syntax': useEffectSyntaxRestriction,
+      'no-restricted-syntax': [...useEffectSyntaxRestriction, ...streamingStutterSyntaxRestriction],
     },
   },
-  // 两类历史都有：只保留 Tauri 隔离。
+  // 两类历史都有：保留 Tauri 隔离与流式防卡顿硬拦截。
   {
     files: BOTH_HISTORY_FILES,
     rules: {
       'no-restricted-imports': tauriImportRestriction,
+      'no-restricted-syntax': ['error', ...streamingStutterSyntaxRestriction],
     },
   },
   // Windows 文件名净化必须剔除 \u0000-\u001F 控制字符，这是刻意为之的合法正则。

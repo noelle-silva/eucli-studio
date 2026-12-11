@@ -606,7 +606,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   // 否则任何一帧陈旧的会话快照都会把位置永久改坏，看起来就是“闪一下又回原地”。
   const effectiveSelection = React.useMemo(
     () => resolveSelection(renderChat, selection),
-    [selection, renderChat, renderChatId, chatAllMessagesRaw.length, Number((renderChat as any)?.updatedAt || 0)],
+    [selection, renderChat, renderChatId, chatAllMessagesRaw, chatAllById],
   )
   const viewFocusMid = effectiveSelection.mid
 

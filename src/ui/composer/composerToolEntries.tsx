@@ -32,8 +32,7 @@ export type ComposerToolEntry = {
 export type ComposerToolEntriesContext = {
   loading: boolean
   activeRole: any
-  hasActiveChat?: boolean
-  activeChat?: any
+  hasActiveChat: boolean
   activeTargetKind: 'role' | 'group' | 'workspace'
   roleSessionControlsEnabled: boolean
 
@@ -155,8 +154,7 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
   const {
     loading,
     activeRole,
-    hasActiveChat: hasActiveChatProp,
-    activeChat,
+    hasActiveChat,
     activeTargetKind,
     roleSessionControlsEnabled,
     openImagePicker,
@@ -194,7 +192,6 @@ export function buildComposerToolEntries(ctx: ComposerToolEntriesContext): Recor
     onOpenTaskTree,
   } = ctx
 
-  const hasActiveChat = hasActiveChatProp ?? Boolean(activeChat)
   const hookLibrary: HookPromptLibrary = hookPrompts.library || { presets: [] }
   const hookLabel = hookPromptSelectionLabel(hookLibrary, activeHookPromptMode, activeHookPromptPresetId, roleDefaultHookPromptPresetId)
   const modelButtonDisabled = loading || !activeRole || !providers.length

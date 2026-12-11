@@ -3,7 +3,7 @@ import { Box } from '@mui/material'
 
 // 拖拽侧边栏宽度时的宽度指示线：整窗高的一条竖线，仅拖拽期间存在。
 // 只做平移（transform），不参与布局；拖拽期间由 useSidebarResize 直接改它的 transform。
-export function SidebarResizeLine(props: {
+export const SidebarResizeLine = React.memo(function SidebarResizeLine(props: {
   lineRef: React.Ref<HTMLDivElement>
   active: boolean
 }) {
@@ -27,4 +27,4 @@ export function SidebarResizeLine(props: {
       }}
     />
   )
-}
+})

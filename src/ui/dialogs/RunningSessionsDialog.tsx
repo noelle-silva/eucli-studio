@@ -62,7 +62,7 @@ function RunStatus(props: { statusKey: RunningSessionStatusKey; statusLabel: str
   )
 }
 
-export function RunningSessionsDialog(props: {
+export const RunningSessionsDialog = React.memo(function RunningSessionsDialog(props: {
   open: boolean
   entries: RunningSessionEntry[]
   activeKey: string
@@ -195,4 +195,4 @@ export function RunningSessionsDialog(props: {
       </DialogContent>
     </DependableDialog>
   )
-}
+})
