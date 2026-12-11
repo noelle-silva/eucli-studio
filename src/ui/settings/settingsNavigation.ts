@@ -32,6 +32,7 @@ const SETTINGS_NAVIGATION_LABELS: Record<SettingsTabValue, string> = {
   stickers: '表情包',
   commandSystem: '命令系统管理',
   access: '端口开放设置',
+  apiRelay: 'AI API 中转服务器',
   requestRecords: '请求记录',
   data: '客户端数据',
 }

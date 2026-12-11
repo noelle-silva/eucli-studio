@@ -64,6 +64,7 @@ import { createPersistence } from './persistence'
 import { createWorkspaceManager } from './workspaceManager'
 import { saveEntityOrder } from './entityOrderBridge'
 import { createAccessSettingsController } from './accessSettingsController'
+import { createRelaySettingsController } from './relaySettingsController'
 import { updateGroupSessionTitle, updateRoleSessionTitle } from './ebRoleSession'
 import { createEbRunEventConsumer } from './ebRunEvents'
 import { createRunProbe } from './runProbe'
@@ -95,6 +96,7 @@ import { createEntityActions } from './actions/entityActions'
 import { createToolActions } from './actions/toolActions'
 import { createModelActions } from './actions/modelActions'
 import { createAccessActions } from './actions/accessActions'
+import { createRelayActions } from './actions/relayActions'
 import { createLibraryActions } from './actions/libraryActions'
 import { createPromptLibraryController } from './promptLibraryController'
 import { createTaskTreeController } from './taskTreeController'
@@ -902,6 +904,13 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     showToast: api.ui?.showToast,
   })
 
+  const relaySettingsController = createRelaySettingsController({
+    getState: () => state,
+    netRequest: capabilities.net?.request || ((() => Promise.resolve({})) as any),
+    emitScope,
+    showToast: api.ui?.showToast,
+  })
+
   // ============================================================
   // 12. FAVORITES / DESKS OPERATIONS
   // ============================================================
@@ -1401,6 +1410,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     refreshModels,
   })
   const accessActions = createAccessActions({ accessSettingsController })
+  const relayActions = createRelayActions({ relaySettingsController })
   const promptLibraryActions = createPromptLibraryController({
     getNetRequest: () => capabilities.net?.request,
     showToast: api.ui?.showToast,
@@ -1512,6 +1522,7 @@ export function createAiChatControllerV2(deps: { capabilities: AiChatCapabilitie
     ...requestRecordViewActions,
     ...modelActions,
     ...accessActions,
+    ...relayActions,
     ...libraryActions,
     ...promptLibraryActions,
     ...taskTreeActions,

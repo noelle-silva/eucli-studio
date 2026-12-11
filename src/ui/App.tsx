@@ -233,8 +233,11 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   // 内核就绪后设置页随 App 启动即预挂载：全部分类面板常驻，首次点入即为热态。
   const settingsMounted = settingsVisited || page === 'settings' || !!bootstrap?.businessAvailable
   React.useEffect(() => {
-    if (page === 'settings') setSettingsVisited(true)
-  }, [page])
+    if (page === 'settings') {
+      setSettingsVisited(true)
+      void controller?.actions?.refreshRelayKeys?.(false)
+    }
+  }, [page, controller])
 
   // 首次引导：由客户端本地记忆决定是否弹出「工具默认工作目录」引导；
   // 它只影响体验，工具的实际落点始终由内核配置决定。

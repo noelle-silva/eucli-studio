@@ -37,7 +37,16 @@ describe('mergeSettingsNavigationItems', () => {
 describe('resolveSettingsTab', () => {
   it('给定合法分类时原样返回', () => {
     expect(resolveSettingsTab('appearance', mergeSettingsNavigationItems(undefined))).toBe('appearance')
+    expect(resolveSettingsTab('apiRelay', mergeSettingsNavigationItems(undefined))).toBe('apiRelay')
     expect(resolveSettingsTab('requestRecords', mergeSettingsNavigationItems(undefined))).toBe('requestRecords')
+  })
+
+  it('包含 AI API 中转服务器分类并位于端口开放设置之后', () => {
+    const accessIndex = SETTINGS_NAVIGATION_ITEMS.findIndex((item) => item.value === 'access')
+    const apiRelayIndex = SETTINGS_NAVIGATION_ITEMS.findIndex((item) => item.value === 'apiRelay')
+    expect(accessIndex).toBeGreaterThanOrEqual(0)
+    expect(apiRelayIndex).toBe(accessIndex + 1)
+    expect(SETTINGS_NAVIGATION_ITEMS[apiRelayIndex]?.label).toBe('AI API 中转服务器')
   })
 
   it('auto 或非法值回落到排序中的第一个分类', () => {

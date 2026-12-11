@@ -29,6 +29,7 @@ export type SettingsPanelState = {
   requestRecords: any
   requestRecordViewOptions: any
   accessSettings: any
+  relaySettings: any
   hookPrompts: any
   placeholders: any
   systemPlugins: any
@@ -108,6 +109,7 @@ export function readSettingsPanelState(controller: any): SettingsPanelState {
     requestRecords: state.requestRecords,
     requestRecordViewOptions,
     accessSettings: state.accessSettings,
+    relaySettings: state.relaySettings,
     hookPrompts: asObject(state.hookPrompts) || EMPTY_HOOK_PROMPTS,
     placeholders: asObject(state.placeholders) || EMPTY_PLACEHOLDERS,
     systemPlugins: asObject(state.systemPlugins) || EMPTY_SYSTEM_PLUGINS,

@@ -54,6 +54,7 @@ export const SETTINGS_PANEL_REFRESH_SCOPES: Record<SettingsTabValue, readonly st
   stickers: [APP_DATA, SETTINGS],
   commandSystem: [],
   access: [APP_DATA, entity('accessSettings')],
+  apiRelay: [APP_DATA, entity('relaySettings'), entity('accessSettings'), entity('providers'), entity('modelGroups')],
   requestRecords: [APP_DATA, entity('requestRecords'), SETTINGS],
   data: [APP_DATA],
 }

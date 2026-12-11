@@ -40,4 +40,5 @@ export const APP_ROOT_REFRESH_SCOPES: readonly string[] = [
 export const APP_ROOT_EXCLUDED_ENTITY_DOMAINS: Readonly<Record<string, string>> = {
   favorites: '收藏夹树由 useFavoriteFolders 自行订阅 entities:favorites，App 根不重复订阅。',
   desks: '工作桌面清单由 SidebarBPanel 自行订阅 entities:desks，App 根不重复订阅。',
+  relaySettings: 'AI API 中转服务器设置由 ApiRelaySettingsPanel 经 SettingsPanelHost 自行订阅 entities:relaySettings，App 根不重复订阅。',
 }
