@@ -6,9 +6,11 @@
 // - 计数按固定 ID 归集，避免调用方手拼字符串。
 
 export const RENDER_PROBE_IDS = [
+  'appRoot',
   'shell',
   'topbar',
   'sidebar',
+  'sidebarB',
   'composer',
   'sessionViewport',
   'settings',

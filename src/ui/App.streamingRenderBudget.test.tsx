@@ -76,7 +76,7 @@ function makeNormalizedHistory(turns: number) {
   return msgs
 }
 
-function buildScenario(options: { customTheme: boolean; turns: number }) {
+function buildScenario(options: { customTheme: boolean; turns: number; withModelOverride?: boolean }) {
   const rawHistory = makeNormalizedHistory(options.turns)
   const uiCore = createUiCore()
   const directListeners = new Set<(event: any) => void>()
@@ -121,6 +121,9 @@ function buildScenario(options: { customTheme: boolean; turns: number }) {
         activeBranchId: 'main',
         branches: [{ id: 'main', headMid: rawHistory[rawHistory.length - 1].id }],
       },
+      ...(options.withModelOverride
+        ? { modelOverride: { kind: 'provider', providerId: 'prov-1', groupId: '', modelId: 'gpt-4o-mini' } }
+        : null),
     },
     'role',
   )
@@ -333,9 +336,19 @@ describe('AiChatApp 流式思维链与工具调用渲染预算', () => {
     resetRenderProbe()
   })
 
-  for (const customTheme of [false, true]) {
-    it(`思维链首字与工具调用到达时不惊动输入区/顶栏/弹层/历史消息行且不卸载活消息 (customTheme=${customTheme})`, async () => {
-      const sc = buildScenario({ customTheme, turns: 20 })
+  const scenarios: Array<{ label: string; customTheme: boolean; withModelOverride: boolean }> = [
+    { label: '内置主题', customTheme: false, withModelOverride: false },
+    { label: '自定义导入主题', customTheme: true, withModelOverride: false },
+    { label: '自定义导入主题+会话临时模型覆盖', customTheme: true, withModelOverride: true },
+  ]
+
+  for (const scenario of scenarios) {
+    it(`全流式周期内冷壳层零唤醒且不惊动输入区/顶栏/弹层/侧栏/历史消息行、不卸载活消息 (${scenario.label})`, async () => {
+      const sc = buildScenario({
+        customTheme: scenario.customTheme,
+        turns: 20,
+        withModelOverride: scenario.withModelOverride,
+      })
       host = document.createElement('div')
       document.body.appendChild(host)
       root = createRoot(host)
@@ -393,9 +406,13 @@ describe('AiChatApp 流式思维链与工具调用渲染预算', () => {
       })
       await settleFrames(40)
       const afterRunStarted = snapshotRenderProbe().counts
+      // 终极运行铁律：冷壳层根与 ShellFrame 在运行启动瞬间严格零唤醒。
+      expect(afterRunStarted.appRoot).toBe(0)
+      expect(afterRunStarted.shell).toBe(0)
       expect(afterRunStarted.topbar).toBe(0)
       expect(afterRunStarted.overlay).toBe(0)
       expect(afterRunStarted.settings).toBe(0)
+      expect(afterRunStarted.sidebar).toBe(0)
       // 仅挂载新用户消息与尾部占位，不能波及 40 条历史消息。
       expect(afterRunStarted.messageRow).toBeLessThanOrEqual(2)
 
@@ -445,11 +462,15 @@ describe('AiChatApp 流式思维链与工具调用渲染预算', () => {
       })
       await settleFrames(50)
       const afterThinkingStart = snapshotRenderProbe().counts
+      // 终极运行铁律：思维链首字 + session.change 对账瞬间，冷壳层根、ShellFrame 与各非消息区全部严格 0 重渲染。
+      expect(afterThinkingStart.appRoot).toBe(0)
+      expect(afterThinkingStart.shell).toBe(0)
       expect(afterThinkingStart.composer).toBe(0)
       expect(afterThinkingStart.topbar).toBe(0)
       expect(afterThinkingStart.overlay).toBe(0)
       expect(afterThinkingStart.settings).toBe(0)
       expect(afterThinkingStart.sidebar).toBe(0)
+      expect(afterThinkingStart.sidebarB).toBe(0)
       // 最多只允许父用户行（补齐 nextAssistantMid）+ 新助手行本身，历史 35+ 行必须为 0。
       expect(afterThinkingStart.messageRow).toBeLessThanOrEqual(2)
       expect(host.querySelector('[data-mid="a-new-1"]')).toBe(domAfterThinkingStart)
@@ -474,9 +495,11 @@ describe('AiChatApp 流式思维链与工具调用渲染预算', () => {
       })
       await settleFrames(40)
       expect(snapshotRenderProbe().counts).toEqual({
+        appRoot: 0,
         shell: 0,
         topbar: 0,
         sidebar: 0,
+        sidebarB: 0,
         composer: 0,
         sessionViewport: 0,
         settings: 0,
@@ -540,11 +563,15 @@ describe('AiChatApp 流式思维链与工具调用渲染预算', () => {
       await settleFrames(50)
 
       const afterToolCall = snapshotRenderProbe().counts
+      // 终极运行铁律：首次工具调用到达 + session.change 对账瞬间，冷壳层根与 ShellFrame 严格 0 重渲染。
+      expect(afterToolCall.appRoot).toBe(0)
+      expect(afterToolCall.shell).toBe(0)
       expect(afterToolCall.composer).toBe(0)
       expect(afterToolCall.topbar).toBe(0)
       expect(afterToolCall.overlay).toBe(0)
       expect(afterToolCall.settings).toBe(0)
       expect(afterToolCall.sidebar).toBe(0)
+      expect(afterToolCall.sidebarB).toBe(0)
       // 历史消息行与活消息行外壳都不应重建（活正文由 LiveAssistantBody 局部刷新）。
       expect(afterToolCall.messageRow).toBe(0)
       // 工作过程面板必须原地激活：活消息 DOM 节点全程严格保持同一引用，不卸载重建。

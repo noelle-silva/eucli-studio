@@ -20,6 +20,7 @@ import {
   type DeskDraft,
 } from '../../domain/deskDrafts'
 import { refreshScopes } from '../../domain/uiRefreshScope'
+import { useRenderProbe } from '../../diagnostics/renderProbe'
 import { workspaceRoleTargetId } from '../../domain/workspaceRoleTarget'
 import type { ChatSessionRunNotice } from '../chatSessionRunObservations'
 import { deskEntryNoticeKey, resolveDeskNoticeDot, type DeskNoticeDotKind } from '../deskNotice'
@@ -80,6 +81,7 @@ export type SidebarBPanelProps = {
 }
 
 export const SidebarBPanel = React.memo(function SidebarBPanel(props: SidebarBPanelProps) {
+  useRenderProbe('sidebarB')
   const {
     side,
     width,

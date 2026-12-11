@@ -80,6 +80,7 @@ export type StreamingPhaseRow = {
   phase: string
   maxFrameMs: number
   totalMs: number
+  appRootRenders: number
   shellRenders: number
   composerRenders: number
   topbarRenders: number

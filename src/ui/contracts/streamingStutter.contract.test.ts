@@ -235,6 +235,73 @@ function findFirstJsxElementNamed(root: ts.Node, tagName: string): ts.JsxElement
   return matched
 }
 
+function findExportedFunctionNamed(source: ts.SourceFile, name: string): ts.FunctionDeclaration | null {
+  for (const stmt of source.statements) {
+    if (
+      ts.isFunctionDeclaration(stmt) &&
+      stmt.name?.text === name &&
+      stmt.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword)
+    ) {
+      return stmt
+    }
+  }
+  return null
+}
+
+function findVariableDeclNamed(source: ts.SourceFile, name: string): ts.VariableDeclaration | null {
+  for (const stmt of source.statements) {
+    if (!ts.isVariableStatement(stmt)) continue
+    for (const decl of stmt.declarationList.declarations) {
+      if (ts.isIdentifier(decl.name) && decl.name.text === name) return decl
+    }
+  }
+  return null
+}
+
+function findReturnExpression(node: ts.Node): ts.Expression | null {
+  let matched: ts.Expression | null = null
+  const visit = (cur: ts.Node) => {
+    if (matched) return
+    // 不钻入嵌套函数体内部，只找当前组件顶层的 return JSX。
+    if (cur !== node && (ts.isFunctionLike(cur) && !ts.isCallExpression(cur))) return
+    if (ts.isReturnStatement(cur) && cur.expression) {
+      matched = cur.expression
+      return
+    }
+    ts.forEachChild(cur, visit)
+  }
+  visit(node)
+  return matched
+}
+
+const FORBIDDEN_ROOT_HOT_HOOKS = new Set([
+  'useSessionRunObservations',
+  'useFavoriteFolders',
+  'useChatMessageIndex',
+  'useChatMessageView',
+  'useSessionSwitch',
+  'useChatTree',
+  'useChatSending',
+  'useMessageActions',
+  'useStickFollow',
+  'useComposerTools',
+])
+
+const FORBIDDEN_ROOT_SCOPE_BUILDERS = new Set([
+  'runCards',
+  'chatList',
+  'session',
+  'navigation',
+  'composer',
+  'messageRefreshScope',
+])
+
+const ALLOWED_ROOT_SUBSCRIPTION_ARGS = new Set([
+  'refreshScopes.appData()',
+  'refreshScopes.settings()',
+  'APP_ROOT_REFRESH_SCOPES',
+])
+
 describe('契约·流式全局卡顿防回退门禁（全仓 AST 扫描）', () => {
   const allSrcFiles = loadContractSourceFiles()
   const uiAndStudioFiles = allSrcFiles.filter(
@@ -415,20 +482,75 @@ describe('契约·流式全局卡顿防回退门禁（全仓 AST 扫描）', () 
     ).toEqual([])
   })
 
-  it('自动解析 App.tsx <ShellFrame> 与 OverlaySurface 挂载的全部本地组件，全部必须用 React.memo 包裹', () => {
+  it('【终极架构铁律】冷壳层顶层 AiChatApp 严禁订阅高频流式/会话/列表/运行卡/导航地址或挂载热工作区 hook', () => {
+    const { source: appSource } = parseRelPath('src/ui/App.tsx')
+    const aiChatAppFn = findExportedFunctionNamed(appSource, 'AiChatApp')
+    expect(aiChatAppFn, '未找到导出的 AiChatApp 根组件').not.toBeNull()
+
+    const workspaceShellDecl = findVariableDeclNamed(appSource, 'ChatWorkspaceShell')
+    expect(workspaceShellDecl, '未找到热工作区组件 ChatWorkspaceShell').not.toBeNull()
+    expect(
+      isMemoCallExpression(workspaceShellDecl!.initializer),
+      'ChatWorkspaceShell 必须用 React.memo 包裹，隔离冷壳层与热工作区',
+    ).toBe(true)
+
+    const seenRootSubscriptions: string[] = []
+    const forbiddenRootCalls: string[] = []
+
+    const visitRoot = (node: ts.Node) => {
+      if (ts.isCallExpression(node)) {
+        const name = callNameOf(node)
+        if (name === 'useScopedUiVersion' || name === 'useScopedUiVersions') {
+          const scopeArgText = node.arguments[1]?.getText(appSource).trim() || ''
+          seenRootSubscriptions.push(scopeArgText)
+          if (!ALLOWED_ROOT_SUBSCRIPTION_ARGS.has(scopeArgText)) {
+            forbiddenRootCalls.push(`${name}(..., ${scopeArgText})`)
+          }
+        }
+        if (name && FORBIDDEN_ROOT_HOT_HOOKS.has(name)) {
+          forbiddenRootCalls.push(name)
+        }
+        if (name && FORBIDDEN_ROOT_SCOPE_BUILDERS.has(name)) {
+          forbiddenRootCalls.push(node.expression.getText(appSource))
+        }
+      }
+      ts.forEachChild(node, visitRoot)
+    }
+    visitRoot(aiChatAppFn!)
+
+    expect(
+      forbiddenRootCalls,
+      '冷壳层顶层 AiChatApp 出现了禁止的高频流式订阅或热工作区 hook（会导致 AI 输出期间整壳被唤醒）：\n  ' +
+        forbiddenRootCalls.join('\n  '),
+    ).toEqual([])
+    expect(new Set(seenRootSubscriptions)).toEqual(ALLOWED_ROOT_SUBSCRIPTION_ARGS)
+  })
+
+  it('自动解析 App.tsx（ShellFrame + ChatWorkspaceShell）与 OverlaySurface 挂载的全部本地组件，全部必须用 React.memo 包裹', () => {
     const { source: appSource } = parseRelPath('src/ui/App.tsx')
     const appImports = collectLocalImports('src/ui/App.tsx', appSource)
     const shellFrameNode = findFirstJsxElementNamed(appSource, 'ShellFrame')
     expect(shellFrameNode, '未找到 App.tsx 中的 <ShellFrame> 根节点').not.toBeNull()
     const shellComponents = collectJsxLocalComponents(shellFrameNode!, appImports)
 
+    const workspaceShellDecl = findVariableDeclNamed(appSource, 'ChatWorkspaceShell')
+    expect(workspaceShellDecl, '未找到 ChatWorkspaceShell 定义').not.toBeNull()
+    const workspaceMemoArg =
+      workspaceShellDecl?.initializer && ts.isCallExpression(workspaceShellDecl.initializer)
+        ? workspaceShellDecl.initializer.arguments[0]
+        : null
+    const workspaceReturnExpr = workspaceMemoArg ? findReturnExpression(workspaceMemoArg) : null
+    expect(workspaceReturnExpr, '未找到 ChatWorkspaceShell 的返回 JSX').not.toBeNull()
+    const workspaceComponents = collectJsxLocalComponents(workspaceReturnExpr!, appImports)
+
     const { source: overlaySource } = parseRelPath('src/ui/surfaces/OverlaySurface.tsx')
     const overlayImports = collectLocalImports('src/ui/surfaces/OverlaySurface.tsx', overlaySource)
     const overlayComponents = collectJsxLocalComponents(overlaySource, overlayImports)
 
-    const discovered = [...shellComponents, ...overlayComponents]
-    // 防回归自检：ShellFrame 下当前有 16 个表面/侧栏/弹窗，OverlaySurface 下有 9 个弹层。
-    expect(shellComponents.length).toBeGreaterThanOrEqual(14)
+    const discovered = [...shellComponents, ...workspaceComponents, ...overlayComponents]
+    // 防回归自检：ShellFrame 下当前有 9 个（ShellFrame + 8 个弹窗），ChatWorkspaceShell 下有 6 个，OverlaySurface 下有 9 个。
+    expect(shellComponents.length).toBeGreaterThanOrEqual(9)
+    expect(workspaceComponents.length).toBeGreaterThanOrEqual(6)
     expect(overlayComponents.length).toBeGreaterThanOrEqual(8)
 
     const missingMemo: string[] = []
@@ -439,7 +561,7 @@ describe('契约·流式全局卡顿防回退门禁（全仓 AST 扫描）', () 
     }
     expect(
       missingMemo,
-      '以下挂载在 App 顶层或 OverlaySurface 的常驻表面/侧栏/弹窗未用 React.memo 包裹，关闭态会随父级重渲染空转：\n  ' +
+      '以下挂载在冷壳层、热工作区或 OverlaySurface 的常驻表面/侧栏/弹窗未用 React.memo 包裹，关闭态会随父级重渲染空转：\n  ' +
         missingMemo.join('\n  '),
     ).toEqual([])
   })

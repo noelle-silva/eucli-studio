@@ -353,6 +353,7 @@ async function runPhaseMeasured(
     phase,
     maxFrameMs: round(maxFrameMs, 2),
     totalMs: round(nowAfter - t0, 2),
+    appRootRenders: counts.appRoot,
     shellRenders: counts.shell,
     composerRenders: counts.composer,
     topbarRenders: counts.topbar,

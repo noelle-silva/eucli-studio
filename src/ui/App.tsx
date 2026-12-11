@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Box, Button, Typography } from '@mui/material'
 import { useScopedUiVersion, useScopedUiVersions } from './hooks/useScopedUiVersion'
+import { useRenderProbe } from '../diagnostics/renderProbe'
 import { useSessionSwitch } from './hooks/useSessionSwitch'
 import { useEvent } from './hooks/useEvent'
 import { useFavoriteFolders } from './hooks/useFavoriteFolders'
@@ -154,11 +155,35 @@ function sameStringSet(prev: ReadonlySet<string>, next: ReadonlySet<string>): bo
   return true
 }
 
+type ChatWorkspaceShellProps = {
+  controller: any
+  appDataVersion: number
+  settingsVersion: number
+  domainVersion: string
+  page: 'chat' | 'settings'
+  setPage: React.Dispatch<React.SetStateAction<'chat' | 'settings'>>
+  setSettingsTab: React.Dispatch<React.SetStateAction<SettingsTab>>
+  standaloneWindowControls: React.ReactNode
+  onTopbarPointerDown: (e: React.PointerEvent) => void
+  transparentChatBg: boolean
+  bgAlpha: number
+  chatFontSize: number
+  chatFontFamily: string
+  chatLetterSpacing: number
+  chatLineHeight: number
+  settingsSurface: React.ReactNode
+}
+
+// 冷壳层根：只订阅低频全局事实（appData / settings / 壳层实体域），
+// 绝不订阅 session / chatList / runCards / navigation 等高频流式与导航地址。
+// AI 思考、流式输出、工具调用、内核落盘同步与切会话期间，本组件与 ShellFrame、
+// 预挂载设置页及 8 个应用级常驻弹窗均保持严格零唤醒。
 export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap; dataDirectory?: AiChatDataDirectory; eucliBoxConnection?: AiChatEucliBoxConnection; windowControls?: AiChatWindowControls; releaseViews: ReleaseCandidatesViews; onReleaseRefresh: (kind?: string) => Promise<void> | void }) {
+  useRenderProbe('appRoot')
   const { controller, bootstrap, dataDirectory, eucliBoxConnection, windowControls, releaseViews, onReleaseRefresh } = props
   const s = controller.getState()
   const data = s.data
-  // App 根不再订阅全局版本：每类变化都由显式地址驱动。
+  // App 根不再订阅全局版本，也不订阅任何高频流式地址：每类壳层变化都由显式低频地址驱动。
   // appData 只承担启动加载 / epoch 换代 / 整包替换 / loading 这类低频事实。
   const appDataVersion = useScopedUiVersion(controller, refreshScopes.appData())
   // 外观 / 字体 / 壁纸 / 树设置等全局设置：App 是壳层的唯一接线点，
@@ -167,7 +192,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   // 实体 / 库 / 插件域与壳层路由：这些数据会被就地修改，必须用地址版本穿透 memo。
   // 订阅清单只来自注册表，新增实体域不再需要在这里补数组。
   const domainVersion = useScopedUiVersions(controller, APP_ROOT_REFRESH_SCOPES)
-  const runCardsVersion = useScopedUiVersion(controller, refreshScopes.runCards())
 
   const colorThemeSource = data?.settings?.colorTheme
   const colorThemeDraft = (s.draft as any)?.colorThemeDraft
@@ -188,6 +212,157 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const transparentChatBg = isTransparentChatBg(data?.settings)
   const chatBgOpacity = normalizeChatBgOpacity(data?.settings?.chatBgOpacity)
   const chatBgBlur = normalizeChatBgBlur(data?.settings?.chatBgBlur)
+  const chatFontSize = normalizeChatFontSize(data?.settings?.chatFontSize)
+  const chatFontFamily = normalizeChatFontFamily(data?.settings?.chatFontFamily)
+  const chatLetterSpacing = normalizeChatLetterSpacing(data?.settings?.chatLetterSpacing)
+  const chatLineHeight = normalizeChatLineHeight(data?.settings?.chatLineHeight)
+  const bgAlpha = transparentChatBg ? wallpaperVeilAlpha(chatBgOpacity, chatBgBlur) : 1
+  const wallpaper = React.useMemo(
+    () => normalizeWallpaperSettings(data?.settings?.wallpaper),
+    [appDataVersion, settingsVersion, data?.settings?.wallpaper],
+  )
+  const activeWallpaper = React.useMemo(
+    () => (wallpaper.enabled ? wallpaper.presets.find((preset) => preset.id === wallpaper.activeId) || null : null),
+    [wallpaper],
+  )
+  const activeWallpaperSrc = useWallpaperImage(controller, activeWallpaper?.relPath || '')
+
+  const [page, setPage] = React.useState<'chat' | 'settings'>('chat')
+  const [settingsTab, setSettingsTab] = React.useState<SettingsTab>('auto')
+  const [settingsVisited, setSettingsVisited] = React.useState(false)
+  // 内核就绪后设置页随 App 启动即预挂载：全部分类面板常驻，首次点入即为热态。
+  const settingsMounted = settingsVisited || page === 'settings' || !!bootstrap?.businessAvailable
+  React.useEffect(() => {
+    if (page === 'settings') setSettingsVisited(true)
+  }, [page])
+
+  // 首次引导：由客户端本地记忆决定是否弹出「工具默认工作目录」引导；
+  // 它只影响体验，工具的实际落点始终由内核配置决定。
+  React.useEffect(() => {
+    void controller.actions.checkToolWorkDirectoryPrompt?.()
+  }, [controller])
+
+  const onTopbarPointerDown = useEvent((e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    const t = e.target as any
+    if (!t || typeof t.closest !== 'function') return
+    if (t.closest('button, a, input, textarea, select, [role="button"], [data-window-controls="true"]')) return
+    controller?.capabilities?.ui?.startDragging?.()
+  })
+
+  const standaloneWindowControls = React.useMemo(
+    () => (windowControls?.standalone ? <StandaloneWindowControls actions={windowControls.actions} /> : null),
+    [windowControls?.standalone, windowControls?.actions],
+  )
+
+  // 设置页内容只依赖稳定入口：数据由各设置面板宿主按自己的刷新地址自订阅。
+  // 这里刻意不登记 roles / providers / groups 等实体，避免新增域时漏刷。
+  const settingsContent = React.useMemo(() => (
+    <PluginSettingsPage
+      controller={controller}
+      bootstrap={bootstrap}
+      releaseViews={releaseViews}
+      onReleaseRefresh={onReleaseRefresh}
+      tab={settingsTab}
+      onTabChange={setSettingsTab}
+      dataDirectory={dataDirectory}
+      eucliBoxConnection={eucliBoxConnection}
+    />
+  ), [
+    controller,
+    bootstrap,
+    releaseViews,
+    onReleaseRefresh,
+    settingsTab,
+    setSettingsTab,
+    dataDirectory,
+    eucliBoxConnection,
+  ])
+
+  const settingsSurface = React.useMemo(() => (
+    <SettingsSurface
+      mounted={settingsMounted}
+      visible={page === 'settings'}
+      content={settingsContent}
+    />
+  ), [settingsMounted, page, settingsContent])
+
+  return (
+    <ShellFrame
+      theme={theme}
+      colorThemeColors={colorThemeColors}
+      transparentChatBg={transparentChatBg}
+      bgAlpha={bgAlpha}
+      chatBgBlur={chatBgBlur}
+      chatFontSize={chatFontSize}
+      chatFontFamily={chatFontFamily}
+      chatLetterSpacing={chatLetterSpacing}
+      chatLineHeight={chatLineHeight}
+      activeWallpaper={activeWallpaper}
+      activeWallpaperSrc={activeWallpaperSrc}
+    >
+      <ChatWorkspaceShell
+        controller={controller}
+        appDataVersion={appDataVersion}
+        settingsVersion={settingsVersion}
+        domainVersion={domainVersion}
+        page={page}
+        setPage={setPage}
+        setSettingsTab={setSettingsTab}
+        standaloneWindowControls={standaloneWindowControls}
+        onTopbarPointerDown={onTopbarPointerDown}
+        transparentChatBg={transparentChatBg}
+        bgAlpha={bgAlpha}
+        chatFontSize={chatFontSize}
+        chatFontFamily={chatFontFamily}
+        chatLetterSpacing={chatLetterSpacing}
+        chatLineHeight={chatLineHeight}
+        settingsSurface={settingsSurface}
+      />
+
+      <ProvidersDialog open={s.modal === 'providers'} controller={controller} providers={providers} draft={s.draft} models={s.models} loading={!!s.loading} providerCapabilities={s.providerCapabilities?.value} />
+      <RoleDialog open={s.modal === 'role'} controller={controller} providers={providers} modelGroups={modelGroups} draft={s.draft} models={s.models} tools={(s as any).tools} hookPrompts={hookPrompts} placeholders={placeholders} systemPlugins={systemPlugins} />
+      <GroupDialog open={s.modal === 'group'} controller={controller} roles={roles} draft={s.draft} />
+      <WorkspaceDialog open={s.modal === 'workspace'} controller={controller} draft={s.draft} roles={roles} />
+      <ToolWorkDirectoryPromptDialog controller={controller} state={(s as any).toolWorkDirectory} />
+      <ConfirmDialog open={s.modal === 'confirm'} controller={controller} draft={s.draft} roles={roles} groups={groups} providers={providers} workspaces={workspaces} />
+      <MermaidDialog open={s.modal === 'mermaid'} controller={controller} mermaid={s.mermaid} />
+      <ImageDialog open={s.modal === 'image'} controller={controller} viewer={s.imageViewer} />
+    </ShellFrame>
+  )
+}
+
+// 热工作区壳：承载导航、当前会话正文、会话列表与运行态卡片的高频订阅，
+// 位于 ShellFrame 之内，与全局主题/样式/设置页/应用级弹窗彻底物理隔离。
+const ChatWorkspaceShell = React.memo(function ChatWorkspaceShell(props: ChatWorkspaceShellProps) {
+  const {
+    controller,
+    appDataVersion,
+    settingsVersion,
+    domainVersion,
+    page,
+    setPage,
+    setSettingsTab,
+    standaloneWindowControls,
+    onTopbarPointerDown,
+    transparentChatBg,
+    bgAlpha,
+    chatFontSize,
+    chatFontFamily,
+    chatLetterSpacing,
+    chatLineHeight,
+    settingsSurface,
+  } = props
+  const s = controller.getState()
+  const data = s.data
+  const runCardsVersion = useScopedUiVersion(controller, refreshScopes.runCards())
+
+  const roles = Array.isArray(data?.roles) ? data.roles : []
+  const groups = Array.isArray((data as any)?.groups) ? ((data as any).groups as any[]) : []
+  const workspaces = Array.isArray((data as any)?.workspaces) ? ((data as any).workspaces as any[]) : []
+  const providers = Array.isArray(data?.settings?.providers) ? data.settings.providers : []
+  const modelGroups = Array.isArray((s as any)?.modelGroups?.items) ? (s as any).modelGroups.items : []
+  const hookPrompts = (s as any)?.hookPrompts && typeof (s as any).hookPrompts === 'object' ? (s as any).hookPrompts : { loading: false, error: '', library: { presets: [] } as HookPromptLibrary }
   const topbarOpacity = normalizeTopbarOpacity(data?.settings?.topbarOpacity)
   const topbarBlur = normalizeTopbarBlur(data?.settings?.topbarBlur)
   const composerOpacity = normalizeComposerOpacity(data?.settings?.composerOpacity)
@@ -204,10 +379,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     () => normalizeComposerToolsLayout(composerToolsLayoutSource),
     [composerToolsLayoutSource, settingsVersion],
   )
-  const chatFontSize = normalizeChatFontSize(data?.settings?.chatFontSize)
-  const chatFontFamily = normalizeChatFontFamily(data?.settings?.chatFontFamily)
-  const chatLetterSpacing = normalizeChatLetterSpacing(data?.settings?.chatLetterSpacing)
-  const chatLineHeight = normalizeChatLineHeight(data?.settings?.chatLineHeight)
   const renderSafetyPolicy = (() => {
     const v = String((data?.settings as any)?.renderSafetyPolicy || 'original').trim()
     return v === 'unsafe' ? 'unsafe' : v === 'baseline' ? 'baseline' : 'original'
@@ -226,16 +397,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const sessionKeepAliveLimit = normalizeSessionKeepAliveLimit((data?.settings as any)?.sessionKeepAliveLimit)
   const stickersEnabled = !!data?.settings?.stickers?.enabled
   const stickerMap = data?.settings?.stickers?.map
-  const bgAlpha = transparentChatBg ? wallpaperVeilAlpha(chatBgOpacity, chatBgBlur) : 1
-  const wallpaper = React.useMemo(
-    () => normalizeWallpaperSettings(data?.settings?.wallpaper),
-    [appDataVersion, settingsVersion, data?.settings?.wallpaper],
-  )
-  const activeWallpaper = React.useMemo(
-    () => (wallpaper.enabled ? wallpaper.presets.find((preset) => preset.id === wallpaper.activeId) || null : null),
-    [wallpaper],
-  )
-  const activeWallpaperSrc = useWallpaperImage(controller, activeWallpaper?.relPath || '')
 
   const activeTargetKind0 = String((s.draft as any)?.activeTargetKind || (data?.ui as any)?.activeTargetKind || 'role').trim()
   const activeTargetKind: 'role' | 'group' | 'workspace' = activeTargetKind0 === 'group' ? 'group' : activeTargetKind0 === 'workspace' ? 'workspace' : 'role'
@@ -454,14 +615,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   const composerRef = React.useRef<HTMLDivElement | null>(null)
   const [composerHeight, setComposerHeight] = React.useState(0)
   const chatPaneRef = React.useRef<HTMLDivElement | null>(null)
-  const [page, setPage] = React.useState<'chat' | 'settings'>('chat')
-  const [settingsTab, setSettingsTab] = React.useState<SettingsTab>('auto')
-  const [settingsVisited, setSettingsVisited] = React.useState(false)
-  // 业务端就绪后设置页随 App 启动即预挂载：全部分类面板常驻，首次点入即为热态。
-  const settingsMounted = settingsVisited || page === 'settings' || !!bootstrap?.businessAvailable
-  React.useEffect(() => {
-    if (page === 'settings') setSettingsVisited(true)
-  }, [page])
   const [branchNav, setBranchNav] = React.useState<{ mid: string; at: number }>({ mid: '', at: 0 })
 
   const {
@@ -557,19 +710,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     controller,
     loading: !!s.loading,
   })
-
-  const onTopbarPointerDown = useEvent((e: React.PointerEvent) => {
-    if (e.button !== 0) return
-    const t = e.target as any
-    if (!t || typeof t.closest !== 'function') return
-    if (t.closest('button, a, input, textarea, select, [role="button"], [data-window-controls="true"]')) return
-    controller?.capabilities?.ui?.startDragging?.()
-  })
-
-  const standaloneWindowControls = React.useMemo(
-    () => (windowControls?.standalone ? <StandaloneWindowControls actions={windowControls.actions} /> : null),
-    [windowControls?.standalone, windowControls?.actions],
-  )
 
   const onClickOpenImageViewer = useEvent((e: React.MouseEvent) => {
     const t = e.target as any
@@ -833,10 +973,14 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     return out
   }, [treeRender, lastMsgId])
   const chatOverride = (activeChat && typeof activeChat === 'object' ? (activeChat as any).modelOverride : null) as any
+  const chatOverrideKind = String(chatOverride?.kind || '').trim()
+  const chatOverrideProviderId = String(chatOverride?.providerId || '').trim()
+  const chatOverrideGroupId = String(chatOverride?.groupId || '').trim()
+  const chatOverrideModelId = String(chatOverride?.modelId || '').trim()
   const chatOverrideRef = React.useMemo(
     () => normalizeModelRef(chatOverride),
-    // 归一化结果的语义只由 override 本身决定；session 版本负责穿透就地更新。
-    [activeSessionVersion, chatOverride],
+    // 归一化结果只由 4 个原始字段决定；流式 session 版本推进时不得为已设临时模型的会话新建对象引用。
+    [chatOverrideKind, chatOverrideProviderId, chatOverrideGroupId, chatOverrideModelId],
   )
   const hasChatOverride = !!chatOverrideRef
   const overrideModelId = String(chatOverrideRef?.modelId || '').trim()
@@ -978,12 +1122,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
       ro.disconnect()
     }
   }, [page])
-
-  // 首次引导：由客户端本地记忆决定是否弹出「工具默认工作目录」引导；
-  // 它只影响体验，工具的实际落点始终由业务端配置决定。
-  React.useEffect(() => {
-    void controller.actions.checkToolWorkDirectoryPrompt?.()
-  }, [controller])
 
   // 滚动跟随只对「当前可见页」生效：隐藏的保活页不参与任何 scrollTop 写入。
   const pageVisible = sessionVisibleKey === sessionPageKey && !!sessionPageKey
@@ -1401,20 +1539,17 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     (data?.settings as any)?.[FAVORITE_HOVER_ROLE_ICON_SETTING_KEY],
   )
 
-  const openDeskEntry = React.useCallback(
-    (entry: DeskEntry) => {
-      const targetKey =
-        entry.targetKind === 'workspace' ? workspaceRoleTargetId(entry.targetId, entry.roleId) : entry.targetId
-      clearChatSessionRunNotice(entry.targetKind, targetKey, entry.chatId)
-      if (entry.targetKind === 'group') controller.actions.setActiveGroup?.(entry.targetId)
-      else if (entry.targetKind === 'workspace') {
-        controller.actions.setActiveWorkspace?.(entry.targetId)
-        controller.actions.setWorkspaceRole?.(entry.roleId)
-      } else controller.actions.setActiveRole?.(entry.targetId)
-      chatSwitch.requestSwitch(entry.chatId, { force: true })
-    },
-    [chatSwitch, clearChatSessionRunNotice, controller],
-  )
+  const openDeskEntry = useEvent((entry: DeskEntry) => {
+    const targetKey =
+      entry.targetKind === 'workspace' ? workspaceRoleTargetId(entry.targetId, entry.roleId) : entry.targetId
+    clearChatSessionRunNotice(entry.targetKind, targetKey, entry.chatId)
+    if (entry.targetKind === 'group') controller.actions.setActiveGroup?.(entry.targetId)
+    else if (entry.targetKind === 'workspace') {
+      controller.actions.setActiveWorkspace?.(entry.targetId)
+      controller.actions.setWorkspaceRole?.(entry.roleId)
+    } else controller.actions.setActiveRole?.(entry.targetId)
+    chatSwitch.requestSwitch(entry.chatId, { force: true })
+  })
 
   const removeDeskEntry = React.useCallback(
     (entry: DeskEntry) => {
@@ -2049,30 +2184,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
     [composerProps],
   )
 
-  // 设置页内容只依赖稳定入口：数据由各设置面板宿主按自己的刷新地址自订阅。
-  // 这里刻意不登记 roles / providers / groups 等实体，避免新增域时漏刷。
-  const settingsContent = React.useMemo(() => (
-    <PluginSettingsPage
-      controller={controller}
-      bootstrap={bootstrap}
-      releaseViews={releaseViews}
-      onReleaseRefresh={onReleaseRefresh}
-      tab={settingsTab}
-      onTabChange={setSettingsTab}
-      dataDirectory={dataDirectory}
-      eucliBoxConnection={eucliBoxConnection}
-    />
-  ), [
-    controller,
-    bootstrap,
-    releaseViews,
-    onReleaseRefresh,
-    settingsTab,
-    setSettingsTab,
-    dataDirectory,
-    eucliBoxConnection,
-  ])
-
   const overlayImagePicker = React.useMemo(() => ({
     controller,
     loading: !!s.loading,
@@ -2397,19 +2508,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
   ])
 
   return (
-    <ShellFrame
-      theme={theme}
-      colorThemeColors={colorThemeColors}
-      transparentChatBg={transparentChatBg}
-      bgAlpha={bgAlpha}
-      chatBgBlur={chatBgBlur}
-      chatFontSize={chatFontSize}
-      chatFontFamily={chatFontFamily}
-      chatLetterSpacing={chatLetterSpacing}
-      chatLineHeight={chatLineHeight}
-      activeWallpaper={activeWallpaper}
-      activeWallpaperSrc={activeWallpaperSrc}
-    >
+    <>
       <TopBarSurface
         page={page}
         topbarOpacity={topbarOpacity}
@@ -2463,11 +2562,7 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
             runningSessions={overlayRunningSessions}
           />
 
-          <SettingsSurface
-            mounted={settingsMounted}
-            visible={page === 'settings'}
-            content={settingsContent}
-          />
+          {settingsSurface}
         </Box>
 
         {sidebarVisible && sidebarLayout.a.side === 'right' ? (
@@ -2480,15 +2575,6 @@ export function AiChatApp(props: { controller: any; bootstrap?: StudioBootstrap;
 
       <SidebarResizeLine lineRef={sidebarResizeA.lineRef} active={sidebarResizeA.resizing} />
       <SidebarResizeLine lineRef={sidebarResizeB.lineRef} active={sidebarResizeB.resizing} />
-
-      <ProvidersDialog open={s.modal === 'providers'} controller={controller} providers={providers} draft={s.draft} models={s.models} loading={!!s.loading} providerCapabilities={s.providerCapabilities?.value} />
-      <RoleDialog open={s.modal === 'role'} controller={controller} providers={providers} modelGroups={modelGroups} draft={s.draft} models={s.models} tools={(s as any).tools} hookPrompts={hookPrompts} placeholders={placeholders} systemPlugins={systemPlugins} />
-      <GroupDialog open={s.modal === 'group'} controller={controller} roles={roles} draft={s.draft} />
-      <WorkspaceDialog open={s.modal === 'workspace'} controller={controller} draft={s.draft} roles={roles} />
-      <ToolWorkDirectoryPromptDialog controller={controller} state={(s as any).toolWorkDirectory} />
-      <ConfirmDialog open={s.modal === 'confirm'} controller={controller} draft={s.draft} roles={roles} groups={groups} providers={providers} workspaces={workspaces} />
-      <MermaidDialog open={s.modal === 'mermaid'} controller={controller} mermaid={s.mermaid} />
-      <ImageDialog open={s.modal === 'image'} controller={controller} viewer={s.imageViewer} />
-    </ShellFrame>
+    </>
   )
-}
+})
