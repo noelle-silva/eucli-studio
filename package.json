@@ -1,7 +1,7 @@
 {
   "name": "@fast-window/app-eucli-studio",
   "private": true,
-  "version": "0.7.4",
+  "version": "0.7.5",
   "packageManager": "pnpm@11.22.0",
   "type": "module",
   "scripts": {
