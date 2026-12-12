@@ -94,16 +94,32 @@ describe('ApiRelaySettingsPanel', () => {
     return { ...mock, props }
   }
 
-  it('无运行中长期端口时显示提示并支持跳转端口开放设置', () => {
+  it('无运行中长期端口时默认直接复用 eucli-box 主网关入口，并提供跨设备长期端口快捷入口', async () => {
     const onOpenAccessSettings = vi.fn()
-    renderPanel({
+    const { writeText, showToast } = renderPanel({
       accessSettings: {
         ports: [{ id: 'p1', name: '已停用端口', port: 18080, desiredState: 'disabled', actualState: 'stopped' }],
       },
+      eucliBoxUrl: 'http://127.0.0.1:8765',
       onOpenAccessSettings,
     })
 
-    expect(host!.textContent).toContain('当前没有运行中的长期端口')
+    expect(host!.textContent).toContain('本机默认入口 :8765')
+    expect(host!.textContent).toContain('http://127.0.0.1:8765/v1')
+    expect(host!.textContent).toContain('http://127.0.0.1:8765/v1/messages')
+    expect(host!.textContent).toContain('当前复用 eucli-box 默认固定入口')
+
+    const copyButtons = Array.from(host!.querySelectorAll('button')).filter(
+      (btn) => btn.textContent?.trim() === '复制 Base URL',
+    ) as HTMLButtonElement[]
+    expect(copyButtons.length).toBe(2)
+
+    await act(async () => {
+      copyButtons[0].click()
+    })
+    expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:8765/v1')
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('OpenAI'), { kind: 'success' })
+
     const goButton = findButton(host!, '前往端口开放设置')
     act(() => {
       goButton.click()
@@ -111,7 +127,22 @@ describe('ApiRelaySettingsPanel', () => {
     expect(onOpenAccessSettings).toHaveBeenCalledTimes(1)
   })
 
-  it('存在多个运行中端口时展示并切换 OpenAI 与 Anthropic Base URL，并可一键复制', async () => {
+  it('既无连接地址又无运行中长期端口时显示回退提示', () => {
+    const onOpenAccessSettings = vi.fn()
+    renderPanel({
+      accessSettings: { ports: [] },
+      eucliBoxUrl: '',
+      onOpenAccessSettings,
+    })
+
+    expect(host!.textContent).toContain('当前未检测到可用的业务端接入地址')
+    act(() => {
+      findButton(host!, '前往端口开放设置').click()
+    })
+    expect(onOpenAccessSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('同时存在默认入口与运行中长期端口时可自由切换并一键复制 Base URL', async () => {
     const { writeText, showToast } = renderPanel({
       accessSettings: {
         ports: [
@@ -119,11 +150,18 @@ describe('ApiRelaySettingsPanel', () => {
           { id: 'p2', name: '备用端口', port: 19090, desiredState: 'enabled', actualState: 'running' },
         ],
       },
-      eucliBoxUrl: 'http://127.0.0.1:43210',
+      eucliBoxUrl: 'http://127.0.0.1:8765',
     })
 
+    // 默认选中本机默认入口
+    expect(host!.textContent).toContain('http://127.0.0.1:8765/v1')
+    expect(host!.textContent).toContain('http://127.0.0.1:8765/v1/messages')
+
+    // 切换到局域网长期端口
+    act(() => {
+      findButton(host!, '局域网主口 :18080').click()
+    })
     expect(host!.textContent).toContain('http://127.0.0.1:18080/v1')
-    expect(host!.textContent).toContain('http://127.0.0.1:18080')
     expect(host!.textContent).toContain('http://127.0.0.1:18080/v1/messages')
 
     const copyButtons = Array.from(host!.querySelectorAll('button')).filter(
@@ -142,9 +180,9 @@ describe('ApiRelaySettingsPanel', () => {
     })
     expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:18080')
 
-    const switchBtn = findButton(host!, '备用端口 :19090')
+    // 再切换到备用端口
     act(() => {
-      switchBtn.click()
+      findButton(host!, '备用端口 :19090').click()
     })
     expect(host!.textContent).toContain('http://127.0.0.1:19090/v1')
     expect(host!.textContent).not.toContain('http://127.0.0.1:18080/v1')

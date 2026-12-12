@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { PersistentPort } from './accessSettings'
 import {
+  DEFAULT_RELAY_ENTRYPOINT_ID,
   buildRelayEndpoints,
+  buildRelayEndpointsFromOrigin,
   buildRelayOrigin,
   deriveExposedRelayModels,
+  deriveRelayEntrypoints,
   formatRelayExpirationInput,
   isRelayKeyExpired,
+  normalizeRelayBaseOrigin,
   normalizeRelayKeyCreated,
   normalizeRelayKeyView,
   parseRelayExpirationInput,
   relayKeyStatus,
   relayKeyStatusLabel,
   runningRelayPorts,
+  selectDefaultRelayEntrypoint,
   selectDefaultRelayPort,
 } from './apiRelaySettings'
 
@@ -253,6 +258,56 @@ describe('协议 Base URL 构造', () => {
       endpointHint: 'https://box.local:8766/v1/messages',
       modelsEndpoint: 'https://box.local:8766/v1/models',
     })
+  })
+
+  it('normalizeRelayBaseOrigin 归一化 http/https 地址并过滤非法输入', () => {
+    expect(normalizeRelayBaseOrigin('http://127.0.0.1:8765/')).toBe('http://127.0.0.1:8765')
+    expect(normalizeRelayBaseOrigin('  https://box.local:9000/api/release  ')).toBe('https://box.local:9000')
+    expect(normalizeRelayBaseOrigin('ftp://127.0.0.1:8765')).toBeNull()
+    expect(normalizeRelayBaseOrigin('')).toBeNull()
+    expect(normalizeRelayBaseOrigin('not-a-url')).toBeNull()
+  })
+
+  it('deriveRelayEntrypoints 在无长期端口时复用默认网关入口，并支持与长期端口并列与同源去重', () => {
+    const onlyDefault = deriveRelayEntrypoints('http://127.0.0.1:8765', [])
+    expect(onlyDefault).toEqual([
+      {
+        id: DEFAULT_RELAY_ENTRYPOINT_ID,
+        kind: 'default',
+        name: '本机默认入口',
+        label: '本机默认入口 :8765',
+        origin: 'http://127.0.0.1:8765',
+        port: 8765,
+        loopback: true,
+      },
+    ])
+
+    const mixed = deriveRelayEntrypoints('http://127.0.0.1:8765', [
+      makePort({ id: 'p-lan', name: '局域网口', port: 18080 }),
+      makePort({ id: 'p-off', name: '停用口', port: 19090, actualState: 'stopped' }),
+    ])
+    expect(mixed.map((e) => ({ id: e.id, kind: e.kind, label: e.label, origin: e.origin }))).toEqual([
+      { id: 'default', kind: 'default', label: '本机默认入口 :8765', origin: 'http://127.0.0.1:8765' },
+      { id: 'p-lan', kind: 'persistent', label: '局域网口 :18080', origin: 'http://127.0.0.1:18080' },
+    ])
+    expect(selectDefaultRelayEntrypoint(mixed)?.id).toBe('default')
+    expect(selectDefaultRelayEntrypoint(mixed, 'p-lan')?.id).toBe('p-lan')
+    expect(selectDefaultRelayEntrypoint(mixed, 'unknown')?.id).toBe('default')
+
+    // 若当前连接地址与运行中长期端口同源，去重保留长期端口项
+    const deduped = deriveRelayEntrypoints('http://192.168.1.10:18080', [
+      makePort({ id: 'p-lan', name: '局域网口', port: 18080 }),
+    ])
+    expect(deduped).toHaveLength(1)
+    expect(deduped[0].id).toBe('p-lan')
+    expect(deduped[0].origin).toBe('http://192.168.1.10:18080')
+
+    // 无 eucliBoxUrl 且无长期端口时返回空
+    expect(deriveRelayEntrypoints('', [])).toEqual([])
+    expect(selectDefaultRelayEntrypoint([])).toBeNull()
+
+    // buildRelayEndpointsFromOrigin 去除尾部斜杠
+    expect(buildRelayEndpointsFromOrigin('http://127.0.0.1:8765/')[0].baseUrl).toBe('http://127.0.0.1:8765/v1')
   })
 })
 
