@@ -95,10 +95,40 @@ export type RelayProtocolEndpoint = {
   authHeaderHint: string
 }
 
+export type RelayEntrypointOption = {
+  id: string
+  kind: 'default' | 'persistent'
+  name: string
+  label: string
+  origin: string
+  port: number | null
+  loopback: boolean
+}
+
+export const DEFAULT_RELAY_ENTRYPOINT_ID = 'default'
+
 const RELAY_FALLBACK_PROTOCOL = 'http:'
 const RELAY_FALLBACK_HOSTNAME = '127.0.0.1'
 const RELAY_PORT_MIN = 1
 const RELAY_PORT_MAX = 65535
+
+function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase()
+  return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1' || normalized === '[::1]'
+}
+
+/** 归一化当前连接的 eucli-box 网关地址为标准 origin（http/https）；空值或非法值返回 null。 */
+export function normalizeRelayBaseOrigin(eucliBoxUrl: string | undefined): string | null {
+  const raw = String(eucliBoxUrl ?? '').trim()
+  if (!raw) return null
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return url.origin
+  } catch {
+    return null
+  }
+}
 
 export function runningRelayPorts(ports: readonly PersistentPort[]): PersistentPort[] {
   return ports.filter(
@@ -124,6 +154,77 @@ export function selectDefaultRelayPort(
 }
 
 /**
+ * 汇总当前可用于 API 中转的接入入口：
+ * 1. 默认优先纳入当前连接的 eucli-box 固定入口（本机默认入口，重启不变、本机直接复用）；
+ * 2. 追加所有运行中的长期端口（用于局域网或跨设备接入）；
+ * 3. 若当前连接入口与某个运行中长期端口 origin 完全相同，则去重并保留长期端口名称。
+ */
+export function deriveRelayEntrypoints(
+  eucliBoxUrl: string | undefined,
+  ports: readonly PersistentPort[],
+): RelayEntrypointOption[] {
+  const running = runningRelayPorts(ports)
+  const persistentEntries: RelayEntrypointOption[] = running.map((port) => {
+    const origin = buildRelayOrigin(eucliBoxUrl, port.port)
+    let loopback = true
+    try {
+      loopback = isLoopbackHostname(new URL(origin).hostname)
+    } catch {
+      loopback = true
+    }
+    return {
+      id: port.id,
+      kind: 'persistent',
+      name: port.name,
+      label: `${port.name} :${port.port}`,
+      origin,
+      port: port.port,
+      loopback,
+    }
+  })
+
+  const defaultOrigin = normalizeRelayBaseOrigin(eucliBoxUrl)
+  if (!defaultOrigin) {
+    return persistentEntries
+  }
+  if (persistentEntries.some((entry) => entry.origin === defaultOrigin)) {
+    return persistentEntries
+  }
+
+  const parsed = new URL(defaultOrigin)
+  const loopback = isLoopbackHostname(parsed.hostname)
+  const portNum = parsed.port
+    ? Number(parsed.port)
+    : parsed.protocol === 'https:'
+      ? 443
+      : 80
+  const name = loopback ? '本机默认入口' : '当前连接入口'
+  const label = parsed.port ? `${name} :${parsed.port}` : name
+  const defaultEntry: RelayEntrypointOption = {
+    id: DEFAULT_RELAY_ENTRYPOINT_ID,
+    kind: 'default',
+    name,
+    label,
+    origin: defaultOrigin,
+    port: Number.isInteger(portNum) ? portNum : null,
+    loopback,
+  }
+  return [defaultEntry, ...persistentEntries]
+}
+
+export function selectDefaultRelayEntrypoint(
+  entrypoints: readonly RelayEntrypointOption[],
+  selectedId?: string,
+): RelayEntrypointOption | null {
+  const targetId = String(selectedId ?? '').trim()
+  if (targetId) {
+    const selected = entrypoints.find((entry) => entry.id === targetId)
+    if (selected) return selected
+  }
+  return entrypoints[0] ?? null
+}
+
+/**
  * 以业务端连接地址的协议与主机名为源，拼出指定长期端口的服务根地址。
  * 空地址或无法解析时回退到本机回环地址，保证 UI 始终有可复制的形态。
  */
@@ -132,30 +233,34 @@ export function buildRelayOrigin(eucliBoxUrl: string | undefined, portNumber: nu
   return `${parts.protocol}//${formatOriginHostname(parts.hostname)}:${portNumber}`
 }
 
-export function buildRelayEndpoints(
-  eucliBoxUrl: string | undefined,
-  port: Pick<PersistentPort, 'port'>,
-): RelayProtocolEndpoint[] {
-  const origin = buildRelayOrigin(eucliBoxUrl, port.port)
+export function buildRelayEndpointsFromOrigin(origin: string): RelayProtocolEndpoint[] {
+  const cleanOrigin = String(origin ?? '').trim().replace(/\/+$/, '')
   return [
     {
       protocol: 'openai',
       label: 'OpenAI 兼容（Chat Completions）',
-      baseUrl: `${origin}/v1`,
-      endpointHint: `${origin}/v1/chat/completions`,
-      modelsEndpoint: `${origin}/v1/models`,
+      baseUrl: `${cleanOrigin}/v1`,
+      endpointHint: `${cleanOrigin}/v1/chat/completions`,
+      modelsEndpoint: `${cleanOrigin}/v1/models`,
       authHeaderHint: 'Authorization: Bearer <中转 Key>',
     },
     {
       protocol: 'anthropic',
       label: 'Anthropic Messages',
       // Anthropic SDK 与 Claude Code 会在 Base URL 后自动拼接 /v1/messages。
-      baseUrl: origin,
-      endpointHint: `${origin}/v1/messages`,
-      modelsEndpoint: `${origin}/v1/models`,
+      baseUrl: cleanOrigin,
+      endpointHint: `${cleanOrigin}/v1/messages`,
+      modelsEndpoint: `${cleanOrigin}/v1/models`,
       authHeaderHint: 'x-api-key: <中转 Key> 或 Authorization: Bearer <中转 Key>',
     },
   ]
+}
+
+export function buildRelayEndpoints(
+  eucliBoxUrl: string | undefined,
+  port: Pick<PersistentPort, 'port'>,
+): RelayProtocolEndpoint[] {
+  return buildRelayEndpointsFromOrigin(buildRelayOrigin(eucliBoxUrl, port.port))
 }
 
 function resolveRelayOriginParts(eucliBoxUrl: string | undefined): {

@@ -10,14 +10,15 @@ import { DependableDialog } from '../components/DependableOverlay'
 import { MoreActionsMenu } from '../components/MoreActionsMenu'
 import { useEvent } from '../hooks/useEvent'
 import {
-  buildRelayEndpoints,
+  buildRelayEndpointsFromOrigin,
   deriveExposedRelayModels,
+  deriveRelayEntrypoints,
   formatRelayExpirationInput,
   parseRelayExpirationInput,
   relayKeyStatus,
   relayKeyStatusLabel,
   runningRelayPorts,
-  selectDefaultRelayPort,
+  selectDefaultRelayEntrypoint,
   type RelayKeyCreated,
   type RelayKeyView,
 } from '../../domain/apiRelaySettings'
@@ -51,7 +52,7 @@ export function ApiRelaySettingsPanel(props: ApiRelaySettingsPanelProps) {
   const providers = Array.isArray(rawProviders) ? rawProviders : []
   const modelGroupItems = Array.isArray(rawModelGroupItems) ? rawModelGroupItems : []
 
-  const [selectedPortId, setSelectedPortId] = React.useState('')
+  const [selectedEntrypointId, setSelectedEntrypointId] = React.useState('')
   const [createDialogOpen, setCreateDialogOpen] = React.useState(false)
   const [createName, setCreateName] = React.useState('')
   const [createExpiryMode, setCreateExpiryMode] = React.useState<'never' | 'custom'>('never')
@@ -63,8 +64,9 @@ export function ApiRelaySettingsPanel(props: ApiRelaySettingsPanelProps) {
   const [editExpiryValue, setEditExpiryValue] = React.useState('')
 
   const runningPorts = runningRelayPorts(ports)
-  const activePort = selectDefaultRelayPort(ports, selectedPortId)
-  const endpoints = activePort ? buildRelayEndpoints(eucliBoxUrl, activePort) : []
+  const entrypoints = deriveRelayEntrypoints(eucliBoxUrl, ports)
+  const activeEntrypoint = selectDefaultRelayEntrypoint(entrypoints, selectedEntrypointId)
+  const endpoints = activeEntrypoint ? buildRelayEndpointsFromOrigin(activeEntrypoint.origin) : []
   const exposedModels = deriveExposedRelayModels(modelGroupItems, providers)
   const busy = !!(relaySection.loading || relaySection.saving)
   const forbidden = relaySection.forbidden === true
@@ -179,21 +181,21 @@ export function ApiRelaySettingsPanel(props: ApiRelaySettingsPanelProps) {
               <Box>
                 <Typography sx={{ fontWeight: 900 }}>接入地址</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  外部客户端通过已启用的固定长期端口与中转专用 Key 接入，兼容 OpenAI 与 Anthropic 协议并自动统一转换。
+                  直接复用 eucli-box 固定入口与中转专用 Key 接入，兼容 OpenAI 与 Anthropic 协议并自动统一转换。
                 </Typography>
               </Box>
-              {activePort && runningPorts.length === 1 ? (
+              {activeEntrypoint && entrypoints.length === 1 ? (
                 <SettingsPill tone="selected">
-                  {activePort.name} :{activePort.port}
+                  {activeEntrypoint.label}
                 </SettingsPill>
               ) : null}
             </Stack>
 
-            {runningPorts.length === 0 ? (
+            {entrypoints.length === 0 ? (
               <SettingsListItem tone="muted">
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'flex-start', sm: 'center' }} justifyContent="space-between">
                   <Typography variant="body2" color="warning.main">
-                    当前没有运行中的长期端口，外部客户端需要先在「端口开放设置」启用至少一个长期端口后才能接入。
+                    当前未检测到可用的业务端接入地址，请检查「eucli-box连接设置」或在「端口开放设置」启用长期端口。
                   </Typography>
                   {onOpenAccessSettings ? (
                     <Button size="small" variant="contained" onClick={onOpenAccessSettings}>
@@ -204,17 +206,17 @@ export function ApiRelaySettingsPanel(props: ApiRelaySettingsPanelProps) {
               </SettingsListItem>
             ) : (
               <>
-                {runningPorts.length > 1 ? (
+                {entrypoints.length > 1 ? (
                   <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flexWrap: 'wrap' }}>
-                    <Typography variant="caption" color="text.secondary">选择长期端口：</Typography>
-                    {runningPorts.map((port) => (
+                    <Typography variant="caption" color="text.secondary">选择接入入口：</Typography>
+                    {entrypoints.map((entry) => (
                       <Button
-                        key={port.id}
+                        key={entry.id}
                         size="small"
-                        variant={activePort?.id === port.id ? 'contained' : 'text'}
-                        onClick={() => setSelectedPortId(port.id)}
+                        variant={activeEntrypoint?.id === entry.id ? 'contained' : 'text'}
+                        onClick={() => setSelectedEntrypointId(entry.id)}
                       >
-                        {port.name} :{port.port}
+                        {entry.label}
                       </Button>
                     ))}
                   </Stack>
@@ -257,6 +259,19 @@ export function ApiRelaySettingsPanel(props: ApiRelaySettingsPanelProps) {
                     </Stack>
                   </SettingsListItem>
                 ))}
+
+                {runningPorts.length === 0 && activeEntrypoint?.kind === 'default' ? (
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'flex-start', sm: 'center' }} justifyContent="space-between">
+                    <Typography variant="caption" color="text.secondary">
+                      当前复用 eucli-box 默认固定入口，本机客户端可直接接入；如需局域网或其他设备跨机器访问，可前往「端口开放设置」启用长期端口。
+                    </Typography>
+                    {onOpenAccessSettings ? (
+                      <Button size="small" variant="text" onClick={onOpenAccessSettings}>
+                        前往端口开放设置
+                      </Button>
+                    ) : null}
+                  </Stack>
+                ) : null}
               </>
             )}
           </Stack>
